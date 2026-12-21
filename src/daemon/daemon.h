@@ -41,6 +41,7 @@ private slots:
 
 private:
     void loadConfig();
+    void refreshStatusCache();
     QJsonObject statusObject();
     QString ok(const QJsonObject &extra = QJsonObject()) const;
     QString fail(const QString &message) const;
@@ -54,6 +55,8 @@ private:
     bool m_fanAvailable = false;
     bool m_started = false;
     bool m_shutdownDone = false;
+    msictl::FanStatus m_cachedStatus;
+    bool m_statusCacheValid = false;
 
     int m_emergencyCpuTemp = 92;
     int m_emergencyGpuTemp = 87;

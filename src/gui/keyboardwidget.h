@@ -17,7 +17,8 @@ class KeyboardWidget : public QWidget {
     Q_OBJECT
 
 public:
-    using DaemonCall = std::function<QJsonObject(const QString &method, const QList<QVariant> &args)>;
+    using DaemonCall = std::function<void(const QString &method, const QList<QVariant> &args,
+                                          std::function<void(const QJsonObject &)> done)>;
 
     explicit KeyboardWidget(QWidget *parent = nullptr);
 
@@ -34,9 +35,8 @@ signals:
 
 private:
     void buildUi();
-    QJsonObject callDaemon(const QString &method, const QList<QVariant> &args = {});
-    QJsonObject perform(const QString &method, const QList<QVariant> &args,
-                        const QString &successMessage);
+    void perform(const QString &method, const QList<QVariant> &args,
+                 const QString &successMessage);
 
     void setColor(const QColor &color);
     void updateColorPreview();

@@ -1,6 +1,5 @@
 #include "ec.h"
 
-#include <QFile>
 #include <QFileInfo>
 
 namespace msictl {
@@ -18,7 +17,6 @@ QString resolveEcPath()
         return QString::fromLatin1(kEcSysIOPath);
     if (QFileInfo::exists(QString::fromLatin1(kEcDevPath)))
         return QString::fromLatin1(kEcDevPath);
-    // Report the canonical ec_sys path when neither exists; error messages are clearer.
     return QString::fromLatin1(kEcSysIOPath);
 }
 
@@ -29,6 +27,11 @@ QString writeHint()
                           "（/sys/module/ec_sys/parameters/write_support 应为 Y）");
 }
 
+QString hexAddr(quint8 address)
+{
+    return QStringLiteral("0x%1").arg(static_cast<int>(address), 2, 16, QLatin1Char('0'));
+}
+
 } // namespace
 
 EcDevice::EcDevice()
@@ -36,13 +39,19 @@ EcDevice::EcDevice()
 {
 }
 
+void EcDevice::closeFile()
+{
+    if (m_open) {
+        m_file.close();
+    }
+    m_open = false;
+    m_writable = false;
+}
+
 bool EcDevice::isAvailable() const
 {
     const QString path = m_path.isEmpty() ? resolveEcPath() : m_path;
-    if (!QFileInfo::exists(path))
-        return false;
-    QFile file(path);
-    return file.open(QIODevice::ReadOnly);
+    return QFileInfo::exists(path);
 }
 
 bool EcDevice::isWritable() const
@@ -54,7 +63,6 @@ bool EcDevice::isWritable() const
     if (path == QString::fromLatin1(kEcDevPath))
         return QFileInfo(path).isWritable();
 
-    // ec_sys only accepts writes when write_support=Y was given at module load time.
     QFile support(QString::fromLatin1(kWriteSupportPath));
     if (!support.open(QIODevice::ReadOnly))
         return false;
@@ -65,7 +73,7 @@ bool EcDevice::isWritable() const
     return QFileInfo(path).isWritable();
 }
 
-bool EcDevice::ensureOpen()
+bool EcDevice::ensureOpen(bool writeMode)
 {
     if (m_path.isEmpty() || !QFileInfo::exists(m_path))
         m_path = resolveEcPath();
@@ -76,14 +84,27 @@ bool EcDevice::ensureOpen()
         return false;
     }
 
-    QFile file(m_path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        m_lastError = QStringLiteral("无法打开 EC 设备 %1：%2。读取 EC 需要 root 权限，并加载 ec_sys 模块。")
-                          .arg(m_path, file.errorString());
+    if (m_open && (!writeMode || m_writable))
+        return true;
+
+    // Reopen when we need write access but only hold a read-only descriptor.
+    closeFile();
+    m_file.setFileName(m_path);
+    // ec_sys reads are slow per call and QFile's buffering would re-read a large
+    // chunk after every seek; use unbuffered I/O so each read is exactly the
+    // requested number of bytes.
+    const QIODevice::OpenMode mode =
+        (writeMode ? QIODevice::ReadWrite : QIODevice::ReadOnly) | QIODevice::Unbuffered;
+    if (!m_file.open(mode)) {
+        m_lastError = writeMode
+                          ? QStringLiteral("无法以写模式打开 EC 设备 %1：%2。%3")
+                                .arg(m_path, m_file.errorString(), writeHint())
+                          : QStringLiteral("无法打开 EC 设备 %1：%2。读取 EC 需要 root 权限，并加载 ec_sys 模块。")
+                                .arg(m_path, m_file.errorString());
         return false;
     }
-
-    m_checked = true;
+    m_open = true;
+    m_writable = writeMode;
     return true;
 }
 
@@ -94,28 +115,19 @@ bool EcDevice::readByte(quint8 address, quint8 *value)
         return false;
     }
     m_lastError.clear();
-    if (!ensureOpen())
+    if (!ensureOpen(false))
         return false;
 
-    QFile file(m_path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        m_lastError = QStringLiteral("无法打开 EC 设备 %1 读取：%2。读取 EC 需要 root 权限，"
-                                     "并加载 ec_sys 模块。")
-                          .arg(m_path, file.errorString());
+    if (!m_file.seek(static_cast<qint64>(address))) {
+        m_lastError = QStringLiteral("EC 寻址 %1 失败：%2").arg(hexAddr(address), m_file.errorString());
         return false;
     }
-    if (!file.seek(static_cast<qint64>(address))) {
-        m_lastError = QStringLiteral("EC 寻址 0x%1 失败：%2")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
-                          .arg(file.errorString());
-        return false;
-    }
-    const QByteArray data = file.read(1);
+    const QByteArray data = m_file.read(1);
     if (data.size() != 1) {
-        m_lastError = QStringLiteral("读取 EC 地址 0x%1 失败：%2")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
-                          .arg(file.errorString().isEmpty() ? QStringLiteral("数据不足")
-                                                            : file.errorString());
+        m_lastError = QStringLiteral("读取 EC 地址 %1 失败：%2")
+                          .arg(hexAddr(address),
+                               m_file.errorString().isEmpty() ? QStringLiteral("数据不足")
+                                                              : m_file.errorString());
         return false;
     }
     *value = static_cast<quint8>(data.at(0));
@@ -129,27 +141,20 @@ bool EcDevice::writeByte(quint8 address, quint8 value)
         m_lastError = QStringLiteral("EC 写入不可用（%1）：%2").arg(m_path, writeHint());
         return false;
     }
-
-    QFile file(m_path);
-    if (!file.open(QIODevice::ReadWrite)) {
-        m_lastError = QStringLiteral("无法以写模式打开 EC 设备 %1：%2。%3")
-                          .arg(m_path, file.errorString(), writeHint());
+    if (!ensureOpen(true))
         return false;
-    }
-    if (!file.seek(static_cast<qint64>(address))) {
-        m_lastError = QStringLiteral("EC 寻址 0x%1 失败：%2")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
-                          .arg(file.errorString());
+
+    if (!m_file.seek(static_cast<qint64>(address))) {
+        m_lastError = QStringLiteral("EC 寻址 %1 失败：%2").arg(hexAddr(address), m_file.errorString());
         return false;
     }
     const char byte = static_cast<char>(value);
-    if (file.write(&byte, 1) != 1) {
-        m_lastError = QStringLiteral("写入 EC 地址 0x%1 失败：%2。%3")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
-                          .arg(file.errorString(), writeHint());
+    if (m_file.write(&byte, 1) != 1) {
+        m_lastError = QStringLiteral("写入 EC 地址 %1 失败：%2。%3")
+                          .arg(hexAddr(address), m_file.errorString(), writeHint());
         return false;
     }
-    file.flush();
+    m_file.flush();
     return true;
 }
 
@@ -165,41 +170,33 @@ bool EcDevice::readBlock(quint8 address, int length, QByteArray *data)
         return false;
     }
     if (static_cast<int>(address) + length > kEcSize) {
-        m_lastError = QStringLiteral("EC 读取越界：地址 0x%1 + 长度 %2 超出 256 字节 RAM 范围")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
+        m_lastError = QStringLiteral("EC 读取越界：地址 %1 + 长度 %2 超出 256 字节 RAM 范围")
+                          .arg(hexAddr(address))
                           .arg(length);
         return false;
     }
-    if (!ensureOpen())
+    if (!ensureOpen(false))
         return false;
 
-    QFile file(m_path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        m_lastError = QStringLiteral("无法打开 EC 设备 %1 读取：%2")
-                          .arg(m_path, file.errorString());
-        return false;
-    }
-    if (!file.seek(static_cast<qint64>(address))) {
-        m_lastError = QStringLiteral("EC 寻址 0x%1 失败：%2")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
-                          .arg(file.errorString());
+    if (!m_file.seek(static_cast<qint64>(address))) {
+        m_lastError = QStringLiteral("EC 寻址 %1 失败：%2").arg(hexAddr(address), m_file.errorString());
         return false;
     }
 
     QByteArray result;
     result.reserve(length);
     while (result.size() < length) {
-        const QByteArray chunk = file.read(length - result.size());
+        const QByteArray chunk = m_file.read(length - result.size());
         if (chunk.isEmpty())
             break;
         result.append(chunk);
     }
     if (result.size() != length) {
-        m_lastError = QStringLiteral("读取 EC 块 0x%1（%2 字节）失败：仅得到 %3 字节。%4")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
+        m_lastError = QStringLiteral("读取 EC 块 %1（%2 字节）失败：仅得到 %3 字节。%4")
+                          .arg(hexAddr(address))
                           .arg(length)
                           .arg(result.size())
-                          .arg(file.errorString());
+                          .arg(m_file.errorString());
         return false;
     }
     *data = result;
@@ -214,8 +211,8 @@ bool EcDevice::writeBlock(quint8 address, const QByteArray &data)
         return false;
     }
     if (static_cast<int>(address) + data.size() > kEcSize) {
-        m_lastError = QStringLiteral("EC 写入越界：地址 0x%1 + 长度 %2 超出 256 字节 RAM 范围")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
+        m_lastError = QStringLiteral("EC 写入越界：地址 %1 + 长度 %2 超出 256 字节 RAM 范围")
+                          .arg(hexAddr(address))
                           .arg(data.size());
         return false;
     }
@@ -223,33 +220,27 @@ bool EcDevice::writeBlock(quint8 address, const QByteArray &data)
         m_lastError = QStringLiteral("EC 写入不可用（%1）：%2").arg(m_path, writeHint());
         return false;
     }
-
-    QFile file(m_path);
-    if (!file.open(QIODevice::ReadWrite)) {
-        m_lastError = QStringLiteral("无法以写模式打开 EC 设备 %1：%2。%3")
-                          .arg(m_path, file.errorString(), writeHint());
+    if (!ensureOpen(true))
         return false;
-    }
-    if (!file.seek(static_cast<qint64>(address))) {
-        m_lastError = QStringLiteral("EC 寻址 0x%1 失败：%2")
-                          .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
-                          .arg(file.errorString());
+
+    if (!m_file.seek(static_cast<qint64>(address))) {
+        m_lastError = QStringLiteral("EC 寻址 %1 失败：%2").arg(hexAddr(address), m_file.errorString());
         return false;
     }
 
     qint64 written = 0;
     while (written < data.size()) {
-        const qint64 n = file.write(data.constData() + written, data.size() - written);
+        const qint64 n = m_file.write(data.constData() + written, data.size() - written);
         if (n <= 0) {
-            m_lastError = QStringLiteral("写入 EC 块 0x%1（%2 字节）失败：%3。%4")
-                              .arg(static_cast<int>(address), 2, 16, QLatin1Char('0'))
+            m_lastError = QStringLiteral("写入 EC 块 %1（%2 字节）失败：%3。%4")
+                              .arg(hexAddr(address))
                               .arg(data.size())
-                              .arg(file.errorString(), writeHint());
+                              .arg(m_file.errorString(), writeHint());
             return false;
         }
         written += n;
     }
-    file.flush();
+    m_file.flush();
     return true;
 }
 

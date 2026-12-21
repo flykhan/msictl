@@ -8,6 +8,7 @@
 #include <QVector>
 
 #include <array>
+#include <functional>
 
 class QAction;
 class QButtonGroup;
@@ -42,6 +43,9 @@ private:
     QIcon makeTrayIcon() const;
 
     QJsonObject callDaemon(const QString &method, const QList<QVariant> &args = {});
+    using DaemonCallback = std::function<void(const QJsonObject &)>;
+    void callDaemonAsync(const QString &method, const QList<QVariant> &args,
+                         DaemonCallback onDone);
     static bool replyOk(const QJsonObject &reply);
     static QString replyError(const QJsonObject &reply);
     void showActionError(const QString &title, const QString &message);
@@ -114,4 +118,5 @@ private:
     bool m_trayHintShown = false;
     bool m_quitRequested = false;
     bool m_online = false;
+    bool m_statusPending = false;
 };

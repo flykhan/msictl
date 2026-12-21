@@ -148,25 +148,26 @@ bool FanController::initialize(QString *error)
         return false;
     };
 
-    EcDevice ec;
-    if (!ec.isAvailable())
+    if (!m_ec.isAvailable())
         return fail(QStringLiteral("EC 设备不可用：无法打开 %1。需要 root 权限并加载 ec_sys 模块"
                                    "（modprobe ec_sys write_support=1）。")
-                        .arg(ec.devicePath()));
+                        .arg(m_ec.devicePath()));
 
     quint8 probe = 0;
-    if (!ec.readByte(kRegCpuTemp, &probe))
-        return fail(QStringLiteral("无法读取 EC 温度寄存器：%1").arg(ec.lastError()));
+    if (!m_ec.readByte(kRegCpuTemp, &probe))
+        return fail(QStringLiteral("无法读取 EC 温度寄存器：%1").arg(m_ec.lastError()));
 
     m_initialized = true;
     m_lastError.clear();
+    // Preload curves once so status polls do not have to touch the EC again.
+    m_cpuCurveCache = readCurve(true);
+    m_gpuCurveCache = readCurve(false);
     return true;
 }
 
 bool FanController::isAvailable() const
 {
-    EcDevice ec;
-    return ec.isAvailable();
+    return m_ec.isAvailable();
 }
 
 FanStatus FanController::status() const
@@ -176,7 +177,7 @@ FanStatus FanController::status() const
                                        QStringLiteral("advanced")};
     m_lastError.clear();
 
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     if (!ec.isAvailable()) {
         m_lastError = QStringLiteral("EC 设备不可用：无法打开 %1。需要 root 权限并加载 ec_sys 模块。")
                           .arg(ec.devicePath());
@@ -233,8 +234,9 @@ FanStatus FanController::status() const
 
     // CPU/GPU temperature and fan RPM: prefer msi-ec realtime sysfs values, fall back to EC.
     int value = 0;
-    if (readFirstInt({QStringLiteral("cpu_temp"), QStringLiteral("cpu/temp"),
-                      QStringLiteral("cpu/realtime"), QStringLiteral("cpu/realtime_temp")},
+    if (readFirstInt({QStringLiteral("cpu/realtime_temperature"), QStringLiteral("cpu_temp"),
+                      QStringLiteral("cpu/temp"), QStringLiteral("cpu/realtime"),
+                      QStringLiteral("cpu/realtime_temp")},
                      &value, 0, 150)) {
         st.cpuTemp = value;
     } else if (readEcByte(kRegCpuTemp, &value)) {
@@ -242,8 +244,9 @@ FanStatus FanController::status() const
     }
 
     value = 0;
-    if (readFirstInt({QStringLiteral("gpu_temp"), QStringLiteral("gpu/temp"),
-                      QStringLiteral("gpu/realtime"), QStringLiteral("gpu/realtime_temp")},
+    if (readFirstInt({QStringLiteral("gpu/realtime_temperature"), QStringLiteral("gpu_temp"),
+                      QStringLiteral("gpu/temp"), QStringLiteral("gpu/realtime"),
+                      QStringLiteral("gpu/realtime_temp")},
                      &value, 0, 150)) {
         st.gpuTemp = value;
     } else if (readEcByte(kRegGpuTemp, &value)) {
@@ -251,7 +254,8 @@ FanStatus FanController::status() const
     }
 
     value = 0;
-    if (readFirstInt({QStringLiteral("cpu_fan_rpm"), QStringLiteral("cpu/fan_rpm"),
+    if (readFirstInt({QStringLiteral("cpu/realtime_fan_speed"),
+                      QStringLiteral("cpu_fan_rpm"), QStringLiteral("cpu/fan_rpm"),
                       QStringLiteral("cpu/rpm"), QStringLiteral("cpu/fan_speed"),
                       QStringLiteral("cpu_fan_speed")},
                      &value, 0, 30000)) {
@@ -261,7 +265,8 @@ FanStatus FanController::status() const
     }
 
     value = 0;
-    if (readFirstInt({QStringLiteral("gpu_fan_rpm"), QStringLiteral("gpu/fan_rpm"),
+    if (readFirstInt({QStringLiteral("gpu/realtime_fan_speed"),
+                      QStringLiteral("gpu_fan_rpm"), QStringLiteral("gpu/fan_rpm"),
                       QStringLiteral("gpu/rpm"), QStringLiteral("gpu/fan_speed"),
                       QStringLiteral("gpu_fan_speed")},
                      &value, 0, 30000)) {
@@ -286,30 +291,22 @@ FanStatus FanController::status() const
     if (readEcByte(kRegCoolerBoost, &value))
         st.coolerBoost = (value & kCoolerBoostBit) != 0;
 
-    // Fan curves.
-    auto readCurveBlock = [&](quint8 tempAddress, quint8 speedAddress, FanCurve *curve) {
-        QByteArray temps;
-        QByteArray speeds;
-        if (!ec.readBlock(tempAddress, kCurveTempCount, &temps)
-            || !ec.readBlock(speedAddress, kCurveSpeedCount, &speeds)) {
-            recordError(QStringLiteral("读取 EC 风扇曲线失败（0x%1/0x%2）：%3")
-                            .arg(static_cast<int>(tempAddress), 2, 16, QLatin1Char('0'))
-                            .arg(static_cast<int>(speedAddress), 2, 16, QLatin1Char('0'))
-                            .arg(ec.lastError()));
-            return;
-        }
-        curve->temps.clear();
-        curve->speeds.clear();
-        curve->temps.reserve(temps.size());
-        curve->speeds.reserve(speeds.size());
-        for (char c : temps)
-            curve->temps.append(static_cast<int>(static_cast<quint8>(c)));
-        for (char c : speeds)
-            curve->speeds.append(static_cast<int>(static_cast<quint8>(c)));
-    };
-
-    readCurveBlock(kRegCpuCurveTemps, kRegCpuCurveSpeeds, &st.cpuCurve);
-    readCurveBlock(kRegGpuCurveTemps, kRegGpuCurveSpeeds, &st.gpuCurve);
+    // Fan curves: use the cache populated at init / after writes; only touch the
+    // EC here if a curve has never been read successfully.
+    if (m_cpuCurveValid) {
+        st.cpuCurve = m_cpuCurveCache;
+    } else {
+        st.cpuCurve = readCurve(true);
+        if (m_lastError.isEmpty() && !m_cpuCurveValid)
+            recordError(QStringLiteral("读取 CPU 风扇曲线失败"));
+    }
+    if (m_gpuCurveValid) {
+        st.gpuCurve = m_gpuCurveCache;
+    } else {
+        st.gpuCurve = readCurve(false);
+        if (m_lastError.isEmpty() && !m_gpuCurveValid)
+            recordError(QStringLiteral("读取 GPU 风扇曲线失败"));
+    }
 
     return st;
 }
@@ -341,7 +338,7 @@ bool FanController::setFanMode(FanMode mode, QString *error)
         return fail(QStringLiteral("不支持的风扇模式：未知模式"));
     }
 
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     QString msg;
     if (!checkEcWritable(ec, &msg))
         return fail(msg);
@@ -377,7 +374,7 @@ bool FanController::setCoolerBoost(bool on, QString *error)
         return false;
     };
 
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     QString msg;
     if (!checkEcWritable(ec, &msg))
         return fail(msg);
@@ -436,7 +433,7 @@ bool FanController::setShiftMode(ShiftMode mode, QString *error)
         return fail(QStringLiteral("不支持的 Shift 模式：仅支持 eco、comfort、sport、turbo"));
     }
 
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     QString msg;
     if (!checkEcWritable(ec, &msg))
         return fail(msg);
@@ -459,7 +456,7 @@ bool FanController::setShiftMode(ShiftMode mode, QString *error)
 
 FanCurve FanController::readCurve(bool isCpu) const
 {
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     if (!ec.isAvailable()) {
         m_lastError = QStringLiteral("EC 设备不可用：无法打开 %1。").arg(ec.devicePath());
         return FanCurve{};
@@ -485,6 +482,13 @@ FanCurve FanController::readCurve(bool isCpu) const
     for (char c : speeds)
         curve.speeds.append(static_cast<int>(static_cast<quint8>(c)));
 
+    if (isCpu) {
+        m_cpuCurveCache = curve;
+        m_cpuCurveValid = true;
+    } else {
+        m_gpuCurveCache = curve;
+        m_gpuCurveValid = true;
+    }
     m_lastError.clear();
     return curve;
 }
@@ -576,7 +580,7 @@ bool FanController::writeCurve(bool isCpu, const FanCurve &curve, QString *error
     if (!validateCurve(curve, isCpu, &msg))
         return fail(msg);
 
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     if (!checkEcWritable(ec, &msg))
         return fail(msg);
 
@@ -598,6 +602,13 @@ bool FanController::writeCurve(bool isCpu, const FanCurve &curve, QString *error
     if (!ec.writeBlock(speedAddress, speeds))
         return fail(QStringLiteral("写入 %1 风扇曲线速度档位失败：%2").arg(which, ec.lastError()));
 
+    if (isCpu) {
+        m_cpuCurveCache = curve;
+        m_cpuCurveValid = true;
+    } else {
+        m_gpuCurveCache = curve;
+        m_gpuCurveValid = true;
+    }
     m_lastError.clear();
     return true;
 }
@@ -623,7 +634,7 @@ bool FanController::applyCurves(const FanCurve &cpu, const FanCurve &gpu, bool a
 
     // Check writability once before touching hardware so a permission problem
     // cannot leave only one curve half-applied.
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     if (!checkEcWritable(ec, &msg))
         return fail(msg);
 
@@ -714,7 +725,7 @@ bool FanController::ensureCurveWritable(QString *error)
     if (error)
         error->clear();
 
-    EcDevice ec;
+    EcDevice &ec = m_ec;
     QString msg;
     if (!checkEcWritable(ec, &msg)) {
         m_lastError = msg;

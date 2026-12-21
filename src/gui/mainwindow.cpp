@@ -15,6 +15,8 @@
 #include <QDBusError>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
 #include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -45,6 +47,51 @@ constexpr const char *kDBusService = "org.msictl.Control";
 constexpr const char *kDBusPath = "/org/msictl/Control";
 constexpr const char *kDBusInterface = "org.msictl.Control";
 constexpr int kCallTimeoutMs = 3000;
+
+QJsonObject parseDaemonReply(const QDBusMessage &reply, const QString &method)
+{
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        QString detail = reply.errorMessage();
+        if (detail.isEmpty()) {
+            detail = QStringLiteral("D-Bus 调用 %1 失败").arg(method);
+        }
+        return QJsonObject{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), detail}};
+    }
+    if (reply.type() != QDBusMessage::ReplyMessage) {
+        return QJsonObject{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"),
+                            QStringLiteral("D-Bus 调用 %1 未收到回复").arg(method)}};
+    }
+    const QList<QVariant> replyArgs = reply.arguments();
+    if (replyArgs.isEmpty()) {
+        return QJsonObject{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"),
+                            QStringLiteral("D-Bus 方法 %1 未返回数据").arg(method)}};
+    }
+    const QString payload = replyArgs.first().toString();
+    QJsonParseError parseError{};
+    const QJsonDocument doc = QJsonDocument::fromJson(payload.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        return QJsonObject{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"),
+                            QStringLiteral("daemon 返回无效 JSON：%1")
+                                .arg(parseError.errorString())}};
+    }
+    QJsonObject obj = doc.object();
+    if (!obj.contains(QStringLiteral("ok"))) {
+        obj.insert(QStringLiteral("ok"), false);
+        if (!obj.contains(QStringLiteral("error"))) {
+            obj.insert(QStringLiteral("error"), QStringLiteral("daemon 响应缺少 ok 字段"));
+        }
+    }
+    if (!obj.value(QStringLiteral("ok")).toBool(false)) {
+        if (obj.value(QStringLiteral("error")).toString().isEmpty()) {
+            obj.insert(QStringLiteral("error"), QStringLiteral("未知错误"));
+        }
+    }
+    return obj;
+}
 
 QString stringField(const QJsonObject &obj, std::initializer_list<const char *> keys,
                     const QString &fallback = {})
@@ -273,8 +320,9 @@ void MainWindow::buildUi()
 
     m_keyboardWidget = new KeyboardWidget(m_tabs);
     m_keyboardWidget->setDaemonCaller(
-        [this](const QString &method, const QList<QVariant> &args) {
-            return callDaemon(method, args);
+        [this](const QString &method, const QList<QVariant> &args,
+               std::function<void(const QJsonObject &)> done) {
+            callDaemonAsync(method, args, std::move(done));
         });
     connect(m_keyboardWidget, &KeyboardWidget::actionFailed, this,
             [this](const QString &title, const QString &message) {
@@ -562,13 +610,14 @@ void MainWindow::setupTray()
 
     m_trayKbOffAction = menu->addAction(QStringLiteral("关闭键盘背光"));
     connect(m_trayKbOffAction, &QAction::triggered, this, [this]() {
-        const QJsonObject reply = callDaemon(QStringLiteral("KeyboardOff"));
-        if (!replyOk(reply)) {
-            showActionError(QStringLiteral("关闭键盘背光失败"), replyError(reply));
-            return;
-        }
-        statusBar()->showMessage(QStringLiteral("键盘背光已关闭"), 3000);
-        refreshStatus();
+        callDaemonAsync(QStringLiteral("KeyboardOff"), {}, [this](const QJsonObject &reply) {
+            if (!replyOk(reply)) {
+                showActionError(QStringLiteral("关闭键盘背光失败"), replyError(reply));
+                return;
+            }
+            statusBar()->showMessage(QStringLiteral("键盘背光已关闭"), 3000);
+            refreshStatus();
+        });
     });
 
     menu->addSeparator();
@@ -665,47 +714,26 @@ QJsonObject MainWindow::callDaemon(const QString &method, const QList<QVariant> 
     }
     iface.setTimeout(kCallTimeoutMs);
     const QDBusMessage reply = iface.callWithArgumentList(QDBus::Block, method, args);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        QString detail = reply.errorMessage();
-        if (detail.isEmpty()) {
-            detail = QStringLiteral("D-Bus 调用 %1 失败").arg(method);
-        }
-        return QJsonObject{{QStringLiteral("ok"), false},
-                           {QStringLiteral("error"), detail}};
-    }
-    if (reply.type() != QDBusMessage::ReplyMessage) {
-        return QJsonObject{{QStringLiteral("ok"), false},
-                           {QStringLiteral("error"),
-                            QStringLiteral("D-Bus 调用 %1 未收到回复").arg(method)}};
-    }
-    const QList<QVariant> replyArgs = reply.arguments();
-    if (replyArgs.isEmpty()) {
-        return QJsonObject{{QStringLiteral("ok"), false},
-                           {QStringLiteral("error"),
-                            QStringLiteral("D-Bus 方法 %1 未返回数据").arg(method)}};
-    }
-    const QString payload = replyArgs.first().toString();
-    QJsonParseError parseError{};
-    const QJsonDocument doc = QJsonDocument::fromJson(payload.toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        return QJsonObject{{QStringLiteral("ok"), false},
-                           {QStringLiteral("error"),
-                            QStringLiteral("daemon 返回无效 JSON：%1")
-                                .arg(parseError.errorString())}};
-    }
-    QJsonObject obj = doc.object();
-    if (!obj.contains(QStringLiteral("ok"))) {
-        obj.insert(QStringLiteral("ok"), false);
-        if (!obj.contains(QStringLiteral("error"))) {
-            obj.insert(QStringLiteral("error"), QStringLiteral("daemon 响应缺少 ok 字段"));
-        }
-    }
-    if (!obj.value(QStringLiteral("ok")).toBool(false)) {
-        if (obj.value(QStringLiteral("error")).toString().isEmpty()) {
-            obj.insert(QStringLiteral("error"), QStringLiteral("未知错误"));
-        }
-    }
-    return obj;
+    return parseDaemonReply(reply, method);
+}
+
+void MainWindow::callDaemonAsync(const QString &method, const QList<QVariant> &args,
+                                 DaemonCallback onDone)
+{
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QString::fromLatin1(kDBusService), QString::fromLatin1(kDBusPath),
+        QString::fromLatin1(kDBusInterface), method);
+    message.setArguments(args);
+    const QDBusPendingCall pending = QDBusConnection::systemBus().asyncCall(message, kCallTimeoutMs);
+    auto *watcher = new QDBusPendingCallWatcher(pending, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [method, onDone = std::move(onDone)](QDBusPendingCallWatcher *callWatcher) {
+                const QJsonObject reply = parseDaemonReply(callWatcher->reply(), method);
+                callWatcher->deleteLater();
+                if (onDone) {
+                    onDone(reply);
+                }
+            });
 }
 
 bool MainWindow::replyOk(const QJsonObject &reply)
@@ -726,19 +754,38 @@ void MainWindow::showActionError(const QString &title, const QString &message)
 
 void MainWindow::refreshStatus()
 {
-    const bool wasOnline = m_online;
-    const QJsonObject reply = callDaemon(QStringLiteral("Status"));
-    if (!replyOk(reply)) {
-        setDaemonOnline(false, replyError(reply));
+    if (m_statusPending) {
         return;
     }
-    setDaemonOnline(true, QStringLiteral("系统总线已连接 · 更新于 %1")
-                              .arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss"))));
-    updateFanStatus(reply);
-    updateKeyboardStatus(reply);
-    if (!wasOnline) {
-        readCurve(true);
-    }
+    m_statusPending = true;
+
+    // Never block the UI thread on status polling; use an asynchronous call.
+    const QDBusMessage message = QDBusMessage::createMethodCall(
+        QString::fromLatin1(kDBusService), QString::fromLatin1(kDBusPath),
+        QString::fromLatin1(kDBusInterface), QStringLiteral("Status"));
+    const QDBusPendingCall pending = QDBusConnection::systemBus().asyncCall(message, kCallTimeoutMs);
+    auto *watcher = new QDBusPendingCallWatcher(pending, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this](QDBusPendingCallWatcher *callWatcher) {
+                m_statusPending = false;
+                const QJsonObject reply =
+                    parseDaemonReply(callWatcher->reply(), QStringLiteral("Status"));
+                callWatcher->deleteLater();
+
+                const bool wasOnline = m_online;
+                if (!replyOk(reply)) {
+                    setDaemonOnline(false, replyError(reply));
+                    return;
+                }
+                setDaemonOnline(true, QStringLiteral("系统总线已连接 · 更新于 %1")
+                                          .arg(QTime::currentTime().toString(
+                                              QStringLiteral("HH:mm:ss"))));
+                updateFanStatus(reply);
+                updateKeyboardStatus(reply);
+                if (!wasOnline) {
+                    readCurve(true);
+                }
+            });
 }
 
 void MainWindow::setDaemonOnline(bool online, const QString &detail)
@@ -830,20 +877,28 @@ void MainWindow::updateFanStatus(const QJsonObject &reply)
     }
     const bool coolerBoost = boolField(status, {"cooler_boost", "coolerBoost"}, false);
 
-    m_firmwareLabel->setText(firmware.isEmpty() ? QStringLiteral("—") : firmware);
-    m_cpuStatusLabel->setText(formatTempRpm(cpuTemp, cpuRpm));
-    m_gpuStatusLabel->setText(formatTempRpm(gpuTemp, gpuRpm));
-    m_fanModeLabel->setText(fanModeDisplay(fanMode));
-    m_shiftModeLabel->setText(shiftModeDisplay(shiftMode));
-    m_coolerLabel->setText(coolerBoost ? QStringLiteral("开启") : QStringLiteral("关闭"));
+    auto setTextIfChanged = [](QLabel *label, const QString &text) {
+        if (label && label->text() != text) {
+            label->setText(text);
+        }
+    };
+    setTextIfChanged(m_firmwareLabel, firmware.isEmpty() ? QStringLiteral("—") : firmware);
+    setTextIfChanged(m_cpuStatusLabel, formatTempRpm(cpuTemp, cpuRpm));
+    setTextIfChanged(m_gpuStatusLabel, formatTempRpm(gpuTemp, gpuRpm));
+    setTextIfChanged(m_fanModeLabel, fanModeDisplay(fanMode));
+    setTextIfChanged(m_shiftModeLabel, shiftModeDisplay(shiftMode));
+    setTextIfChanged(m_coolerLabel, coolerBoost ? QStringLiteral("开启") : QStringLiteral("关闭"));
 
     const bool autoMode = fanMode == QStringLiteral("auto");
     const bool silentMode = fanMode == QStringLiteral("silent");
     const bool advancedMode = fanMode == QStringLiteral("advanced");
     if (autoMode || silentMode || advancedMode) {
-        m_modeAutoBtn->setChecked(autoMode);
-        m_modeSilentBtn->setChecked(silentMode);
-        m_modeAdvancedBtn->setChecked(advancedMode);
+        if (m_modeAutoBtn->isChecked() != autoMode)
+            m_modeAutoBtn->setChecked(autoMode);
+        if (m_modeSilentBtn->isChecked() != silentMode)
+            m_modeSilentBtn->setChecked(silentMode);
+        if (m_modeAdvancedBtn->isChecked() != advancedMode)
+            m_modeAdvancedBtn->setChecked(advancedMode);
     } else if (m_modeGroup) {
         const bool wasExclusive = m_modeGroup->exclusive();
         m_modeGroup->setExclusive(false);
@@ -854,14 +909,18 @@ void MainWindow::updateFanStatus(const QJsonObject &reply)
     }
 
     if (m_coolerCheck) {
-        QSignalBlocker blocker(m_coolerCheck);
-        m_coolerCheck->setChecked(coolerBoost);
+        if (m_coolerCheck->isChecked() != coolerBoost) {
+            QSignalBlocker blocker(m_coolerCheck);
+            m_coolerCheck->setChecked(coolerBoost);
+        }
     }
 
     if (m_shiftCombo) {
-        QSignalBlocker blocker(m_shiftCombo);
         const int index = m_shiftCombo->findData(shiftMode);
-        m_shiftCombo->setCurrentIndex(index);
+        if (m_shiftCombo->currentIndex() != index) {
+            QSignalBlocker blocker(m_shiftCombo);
+            m_shiftCombo->setCurrentIndex(index);
+        }
     }
 
     updateTrayState(coolerBoost);
@@ -928,29 +987,33 @@ void MainWindow::updateTrayState(bool coolerBoost)
 
 void MainWindow::applyFanMode(const QString &mode)
 {
-    const QJsonObject reply = callDaemon(QStringLiteral("SetFanMode"), {QVariant(mode)});
-    if (!replyOk(reply)) {
-        showActionError(QStringLiteral("设置风扇模式失败"), replyError(reply));
-        refreshStatus();
-        return;
-    }
-    statusBar()->showMessage(QStringLiteral("风扇模式已切换为：%1").arg(fanModeDisplay(mode)),
-                             3000);
-    refreshStatus();
+    callDaemonAsync(QStringLiteral("SetFanMode"), {QVariant(mode)},
+                    [this, mode](const QJsonObject &reply) {
+                        if (!replyOk(reply)) {
+                            showActionError(QStringLiteral("设置风扇模式失败"), replyError(reply));
+                            refreshStatus();
+                            return;
+                        }
+                        statusBar()->showMessage(
+                            QStringLiteral("风扇模式已切换为：%1").arg(fanModeDisplay(mode)), 3000);
+                        refreshStatus();
+                    });
 }
 
 void MainWindow::applyCoolerBoost(bool on)
 {
-    const QJsonObject reply = callDaemon(QStringLiteral("SetCoolerBoost"), {QVariant(on)});
-    if (!replyOk(reply)) {
-        showActionError(QStringLiteral("设置 Cooler Boost 失败"), replyError(reply));
-        refreshStatus();
-        return;
-    }
-    statusBar()->showMessage(on ? QStringLiteral("Cooler Boost 已开启")
-                                : QStringLiteral("Cooler Boost 已关闭"),
-                             3000);
-    refreshStatus();
+    callDaemonAsync(QStringLiteral("SetCoolerBoost"), {QVariant(on)},
+                    [this, on](const QJsonObject &reply) {
+                        if (!replyOk(reply)) {
+                            showActionError(QStringLiteral("设置 Cooler Boost 失败"), replyError(reply));
+                            refreshStatus();
+                            return;
+                        }
+                        statusBar()->showMessage(on ? QStringLiteral("Cooler Boost 已开启")
+                                                    : QStringLiteral("Cooler Boost 已关闭"),
+                                                 3000);
+                        refreshStatus();
+                    });
 }
 
 void MainWindow::applyShiftMode(int index)
@@ -959,69 +1022,84 @@ void MainWindow::applyShiftMode(int index)
     if (mode.isEmpty()) {
         return;
     }
-    const QJsonObject reply = callDaemon(QStringLiteral("SetShiftMode"), {QVariant(mode)});
-    if (!replyOk(reply)) {
-        showActionError(QStringLiteral("设置 Shift 模式失败"), replyError(reply));
-        refreshStatus();
-        return;
-    }
-    statusBar()->showMessage(
-        QStringLiteral("Shift 模式已切换为：%1").arg(m_shiftCombo->itemText(index)), 3000);
-    refreshStatus();
+    const QString label = m_shiftCombo->itemText(index);
+    callDaemonAsync(QStringLiteral("SetShiftMode"), {QVariant(mode)},
+                    [this, label](const QJsonObject &reply) {
+                        if (!replyOk(reply)) {
+                            showActionError(QStringLiteral("设置 Shift 模式失败"), replyError(reply));
+                            refreshStatus();
+                            return;
+                        }
+                        statusBar()->showMessage(
+                            QStringLiteral("Shift 模式已切换为：%1").arg(label), 3000);
+                        refreshStatus();
+                    });
 }
 
 void MainWindow::restoreAuto()
 {
-    const QJsonObject modeReply = callDaemon(QStringLiteral("SetFanMode"),
-                                             {QVariant(QStringLiteral("auto"))});
-    if (!replyOk(modeReply)) {
-        showActionError(QStringLiteral("恢复自动失败"), replyError(modeReply));
-        refreshStatus();
-        return;
-    }
-    const QJsonObject boostReply = callDaemon(QStringLiteral("SetCoolerBoost"),
-                                              {QVariant(false)});
-    if (!replyOk(boostReply)) {
-        showActionError(QStringLiteral("恢复自动失败"),
-                        QStringLiteral("风扇模式已切回自动，但关闭 Cooler Boost 失败：%1")
-                            .arg(replyError(boostReply)));
-        refreshStatus();
-        return;
-    }
-    statusBar()->showMessage(QStringLiteral("已恢复自动风扇模式并关闭 Cooler Boost"), 4000);
-    refreshStatus();
+    callDaemonAsync(QStringLiteral("SetFanMode"), {QVariant(QStringLiteral("auto"))},
+                    [this](const QJsonObject &modeReply) {
+                        if (!replyOk(modeReply)) {
+                            showActionError(QStringLiteral("恢复自动失败"), replyError(modeReply));
+                            refreshStatus();
+                            return;
+                        }
+                        callDaemonAsync(QStringLiteral("SetCoolerBoost"), {QVariant(false)},
+                                        [this](const QJsonObject &boostReply) {
+                                            if (!replyOk(boostReply)) {
+                                                showActionError(
+                                                    QStringLiteral("恢复自动失败"),
+                                                    QStringLiteral("风扇模式已切回自动，但关闭 "
+                                                                   "Cooler Boost 失败：%1")
+                                                        .arg(replyError(boostReply)));
+                                                refreshStatus();
+                                                return;
+                                            }
+                                            statusBar()->showMessage(
+                                                QStringLiteral("已恢复自动风扇模式并关闭 Cooler Boost"),
+                                                4000);
+                                            refreshStatus();
+                                        });
+                    });
 }
 
 void MainWindow::readCurve(bool silent)
 {
-    const QJsonObject reply = callDaemon(QStringLiteral("GetFanCurve"));
-    if (!replyOk(reply)) {
-        if (!silent) {
-            showActionError(QStringLiteral("读取曲线失败"), replyError(reply));
-        }
-        return;
-    }
+    callDaemonAsync(QStringLiteral("GetFanCurve"), {},
+                    [this, silent](const QJsonObject &reply) {
+                        if (!replyOk(reply)) {
+                            if (!silent) {
+                                showActionError(QStringLiteral("读取曲线失败"), replyError(reply));
+                            }
+                            return;
+                        }
 
-    const QJsonObject cpu = reply.value(QStringLiteral("cpu")).toObject();
-    const QJsonObject gpu = reply.value(QStringLiteral("gpu")).toObject();
-    const QVector<int> cpuTemps = jsonToIntVector(cpu.value(QStringLiteral("temps")).toArray());
-    const QVector<int> cpuSpeeds = jsonToIntVector(cpu.value(QStringLiteral("speeds")).toArray());
-    const QVector<int> gpuTemps = jsonToIntVector(gpu.value(QStringLiteral("temps")).toArray());
-    const QVector<int> gpuSpeeds = jsonToIntVector(gpu.value(QStringLiteral("speeds")).toArray());
+                        const QJsonObject cpu = reply.value(QStringLiteral("cpu")).toObject();
+                        const QJsonObject gpu = reply.value(QStringLiteral("gpu")).toObject();
+                        const QVector<int> cpuTemps =
+                            jsonToIntVector(cpu.value(QStringLiteral("temps")).toArray());
+                        const QVector<int> cpuSpeeds =
+                            jsonToIntVector(cpu.value(QStringLiteral("speeds")).toArray());
+                        const QVector<int> gpuTemps =
+                            jsonToIntVector(gpu.value(QStringLiteral("temps")).toArray());
+                        const QVector<int> gpuSpeeds =
+                            jsonToIntVector(gpu.value(QStringLiteral("speeds")).toArray());
 
-    if (cpuTemps.size() != 6 || cpuSpeeds.size() != 7 || gpuTemps.size() != 6
-        || gpuSpeeds.size() != 7) {
-        if (!silent) {
-            showActionError(QStringLiteral("读取曲线失败"),
-                            QStringLiteral("daemon 返回的风扇曲线格式无效"));
-        }
-        return;
-    }
+                        if (cpuTemps.size() != 6 || cpuSpeeds.size() != 7 || gpuTemps.size() != 6
+                            || gpuSpeeds.size() != 7) {
+                            if (!silent) {
+                                showActionError(QStringLiteral("读取曲线失败"),
+                                                QStringLiteral("daemon 返回的风扇曲线格式无效"));
+                            }
+                            return;
+                        }
 
-    setCurveEditor(cpuTemps, cpuSpeeds, gpuTemps, gpuSpeeds);
-    if (!silent) {
-        statusBar()->showMessage(QStringLiteral("已读取当前风扇曲线"), 3000);
-    }
+                        setCurveEditor(cpuTemps, cpuSpeeds, gpuTemps, gpuSpeeds);
+                        if (!silent) {
+                            statusBar()->showMessage(QStringLiteral("已读取当前风扇曲线"), 3000);
+                        }
+                    });
 }
 
 void MainWindow::applyCurve(bool advanced)
@@ -1043,17 +1121,19 @@ void MainWindow::applyCurve(bool advanced)
     const QString cpuJson = QString::fromUtf8(QJsonDocument(cpu).toJson(QJsonDocument::Compact));
     const QString gpuJson = QString::fromUtf8(QJsonDocument(gpu).toJson(QJsonDocument::Compact));
 
-    const QJsonObject reply = callDaemon(
-        QStringLiteral("SetFanCurve"),
-        {QVariant(cpuJson), QVariant(gpuJson), QVariant(advanced)});
-    if (!replyOk(reply)) {
-        showActionError(QStringLiteral("应用曲线失败"), replyError(reply));
-        return;
-    }
-    statusBar()->showMessage(advanced ? QStringLiteral("曲线已应用并切换到 Advanced")
-                                      : QStringLiteral("曲线已应用（未切换风扇模式）"),
-                             4000);
-    refreshStatus();
+    callDaemonAsync(QStringLiteral("SetFanCurve"),
+                    {QVariant(cpuJson), QVariant(gpuJson), QVariant(advanced)},
+                    [this, advanced](const QJsonObject &reply) {
+                        if (!replyOk(reply)) {
+                            showActionError(QStringLiteral("应用曲线失败"), replyError(reply));
+                            return;
+                        }
+                        statusBar()->showMessage(
+                            advanced ? QStringLiteral("曲线已应用并切换到 Advanced")
+                                     : QStringLiteral("曲线已应用（未切换风扇模式）"),
+                            4000);
+                        refreshStatus();
+                    });
 }
 
 void MainWindow::applyPreset()
@@ -1096,31 +1176,35 @@ void MainWindow::applyPreset()
     const QString cpuJson = QString::fromUtf8(QJsonDocument(cpu).toJson(QJsonDocument::Compact));
     const QString gpuJson = QString::fromUtf8(QJsonDocument(gpu).toJson(QJsonDocument::Compact));
 
-    const QJsonObject reply = callDaemon(
-        QStringLiteral("SetFanCurve"),
-        {QVariant(cpuJson), QVariant(gpuJson), QVariant(true)});
-    if (!replyOk(reply)) {
-        showActionError(QStringLiteral("应用预设失败"), replyError(reply));
-        return;
-    }
-    statusBar()->showMessage(
-        QStringLiteral("已应用预设：%1（已切换到 Advanced）").arg(m_presetCombo->currentText()),
-        4000);
-    refreshStatus();
+    const QString presetLabel = m_presetCombo->currentText();
+    callDaemonAsync(QStringLiteral("SetFanCurve"),
+                    {QVariant(cpuJson), QVariant(gpuJson), QVariant(true)},
+                    [this, presetLabel](const QJsonObject &reply) {
+                        if (!replyOk(reply)) {
+                            showActionError(QStringLiteral("应用预设失败"), replyError(reply));
+                            return;
+                        }
+                        statusBar()->showMessage(
+                            QStringLiteral("已应用预设：%1（已切换到 Advanced）").arg(presetLabel),
+                            4000);
+                        refreshStatus();
+                    });
 }
 
 void MainWindow::applyFlatSpeed()
 {
     const int percent = m_flatSpeedSpin->value();
-    const QJsonObject reply = callDaemon(QStringLiteral("SetFanSpeedPercent"),
-                                         {QVariant(percent)});
-    if (!replyOk(reply)) {
-        showActionError(QStringLiteral("定速应用失败"), replyError(reply));
-        return;
-    }
-    statusBar()->showMessage(QStringLiteral("已应用定速 %1%（已切换到 Advanced）").arg(percent),
-                             4000);
-    refreshStatus();
+    callDaemonAsync(QStringLiteral("SetFanSpeedPercent"), {QVariant(percent)},
+                    [this, percent](const QJsonObject &reply) {
+                        if (!replyOk(reply)) {
+                            showActionError(QStringLiteral("定速应用失败"), replyError(reply));
+                            return;
+                        }
+                        statusBar()->showMessage(
+                            QStringLiteral("已应用定速 %1%（已切换到 Advanced）").arg(percent),
+                            4000);
+                        refreshStatus();
+                    });
 }
 
 bool MainWindow::collectCurve(QVector<int> &cpuTemps, QVector<int> &cpuSpeeds,

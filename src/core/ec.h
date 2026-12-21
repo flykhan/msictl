@@ -1,12 +1,14 @@
 #pragma once
 
 #include <QByteArray>
+#include <QFile>
 #include <QString>
 
 namespace msictl {
 
 // Direct Embedded Controller RAM access through ec_sys (or /dev/ec fallback).
 // Requires root and ec_sys loaded with write_support=1 for writes.
+// The file descriptor is kept open because opening ec_sys can be expensive.
 class EcDevice {
 public:
     EcDevice();
@@ -22,11 +24,14 @@ public:
     bool writeBlock(quint8 address, const QByteArray &data);
 
 private:
-    bool ensureOpen();
+    bool ensureOpen(bool writeMode);
+    void closeFile();
 
     QString m_path;
     QString m_lastError;
-    bool m_checked = false;
+    QFile m_file;
+    bool m_open = false;
+    bool m_writable = false;
 };
 
 } // namespace msictl

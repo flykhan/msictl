@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ec.h"
 #include "types.h"
 
 #include <QObject>
@@ -36,6 +37,11 @@ private:
 
     mutable QString m_lastError;
     bool m_initialized = false;
+    mutable EcDevice m_ec;
+    mutable FanCurve m_cpuCurveCache;
+    mutable FanCurve m_gpuCurveCache;
+    mutable bool m_cpuCurveValid = false;
+    mutable bool m_gpuCurveValid = false;
 };
 
 } // namespace msictl

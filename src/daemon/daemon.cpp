@@ -63,6 +63,7 @@ bool Daemon::start(QString *error) {
     if (!m_kbd.initialize(&kbdError)) {
         qWarning().noquote() << "msictl-daemon: keyboard unavailable:" << kbdError;
     }
+    refreshStatusCache();
 
     QDBusConnection bus = QDBusConnection::systemBus();
     if (!bus.isConnected()) {
@@ -132,7 +133,7 @@ QString Daemon::fail(const QString &message) const {
 }
 
 QJsonObject Daemon::statusObject() {
-    QJsonObject root = m_fan.status().toJson();
+    QJsonObject root = m_cachedStatus.toJson();
     root.insert("ok", true);
     root.insert("fan_available", m_fanAvailable);
     root.insert("keyboard", m_kbd.stateJson());
@@ -148,6 +149,9 @@ QJsonObject Daemon::statusObject() {
 }
 
 QString Daemon::Status() {
+    if (!m_statusCacheValid) {
+        refreshStatusCache();
+    }
     return ok(statusObject());
 }
 
@@ -155,6 +159,7 @@ QString Daemon::GetFanCurve() {
     QJsonObject obj;
     obj.insert("cpu", m_fan.readCurve(true).toJson());
     obj.insert("gpu", m_fan.readCurve(false).toJson());
+    refreshStatusCache();
     return ok(obj);
 }
 
@@ -175,6 +180,7 @@ QString Daemon::SetFanCurve(const QString &cpuJson, const QString &gpuJson, bool
     if (!m_fan.applyCurves(cpu, gpu, applyAdvanced, &err)) {
         return fail(err);
     }
+    refreshStatusCache();
     return ok();
 }
 
@@ -190,6 +196,7 @@ QString Daemon::SetFanMode(const QString &mode) {
     if (!m_fan.setFanMode(parsed, &err)) {
         return fail(err);
     }
+    refreshStatusCache();
     QJsonObject extra;
     extra.insert("fan_mode", fanModeToString(parsed));
     return ok(extra);
@@ -206,6 +213,7 @@ QString Daemon::SetCoolerBoost(bool on) {
     if (m_boostForced) {
         m_boostForced = false;
     }
+    refreshStatusCache();
     QJsonObject extra;
     extra.insert("cooler_boost", on);
     return ok(extra);
@@ -223,6 +231,7 @@ QString Daemon::SetShiftMode(const QString &mode) {
     if (!m_fan.setShiftMode(parsed, &err)) {
         return fail(err);
     }
+    refreshStatusCache();
     QJsonObject extra;
     extra.insert("shift_mode", shiftModeToString(parsed));
     return ok(extra);
@@ -239,6 +248,7 @@ QString Daemon::SetFanSpeedPercent(int percent) {
     if (!m_fan.applyFlatSpeed(percent, &err)) {
         return fail(err);
     }
+    refreshStatusCache();
     QJsonObject extra;
     extra.insert("percent", percent);
     return ok(extra);
@@ -472,7 +482,8 @@ void Daemon::tick() {
     if (!m_fanAvailable) {
         return;
     }
-    const FanStatus st = m_fan.status();
+    refreshStatusCache();
+    const FanStatus &st = m_cachedStatus;
     const bool overTemp = (st.cpuTemp >= m_emergencyCpuTemp) || (st.gpuTemp >= m_emergencyGpuTemp);
     const bool fanStuck = (st.cpuRpm == 0 && st.cpuTemp >= 75) || (st.gpuRpm == 0 && st.gpuTemp >= 80);
     if (overTemp || fanStuck) {
@@ -498,4 +509,13 @@ void Daemon::tick() {
             qInfo().noquote() << "msictl-daemon: emergency cooler boost restored";
         }
     }
+}
+
+void Daemon::refreshStatusCache() {
+    if (!m_fanAvailable) {
+        m_statusCacheValid = false;
+        return;
+    }
+    m_cachedStatus = m_fan.status();
+    m_statusCacheValid = true;
 }

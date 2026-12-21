@@ -229,30 +229,25 @@ void KeyboardWidget::buildUi()
     root->addStretch();
 }
 
-QJsonObject KeyboardWidget::callDaemon(const QString &method, const QList<QVariant> &args)
+void KeyboardWidget::perform(const QString &method, const QList<QVariant> &args,
+                             const QString &successMessage)
 {
     if (!m_caller) {
-        return QJsonObject{{QStringLiteral("ok"), false},
-                           {QStringLiteral("error"), QStringLiteral("未连接 daemon")}};
+        emit actionFailed(QStringLiteral("键盘操作失败"), QStringLiteral("未连接 daemon"));
+        return;
     }
-    return m_caller(method, args);
-}
-
-QJsonObject KeyboardWidget::perform(const QString &method, const QList<QVariant> &args,
-                                    const QString &successMessage)
-{
-    const QJsonObject reply = callDaemon(method, args);
-    if (!reply.value(QStringLiteral("ok")).toBool(false)) {
-        QString error = reply.value(QStringLiteral("error")).toString();
-        if (error.isEmpty()) {
-            error = QStringLiteral("未知错误");
+    m_caller(method, args, [this, successMessage](const QJsonObject &reply) {
+        if (!reply.value(QStringLiteral("ok")).toBool(false)) {
+            QString error = reply.value(QStringLiteral("error")).toString();
+            if (error.isEmpty()) {
+                error = QStringLiteral("未知错误");
+            }
+            emit actionFailed(QStringLiteral("键盘操作失败"), error);
+        } else {
+            emit actionSucceeded(successMessage);
+            emit refreshRequested();
         }
-        emit actionFailed(QStringLiteral("键盘操作失败"), error);
-    } else {
-        emit actionSucceeded(successMessage);
-        emit refreshRequested();
-    }
-    return reply;
+    });
 }
 
 void KeyboardWidget::setKeyboardStatus(bool connected, int brightness, bool known)
