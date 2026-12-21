@@ -13,6 +13,22 @@ used to build them.
 | Fedora 43 | `packaging/rpm/msictl.spec`, `packaging/rpm/README.md` | `msictl-0.1.0-1.fc43.x86_64.rpm` |
 | openSUSE Tumbleweed | `packaging/suse/msictl.spec` | `msictl-0.1.0-0.x86_64.rpm` |
 
+## Companion `msi-ec-dkms` packages
+
+The Release also ships DKMS source packages for the community `msi-ec`
+driver (version 0.19, upstream commit `92102fc`, GPL-2.0-or-later), so users
+do not need to clone the driver manually:
+
+| Distribution | Metadata | Binary package |
+|---|---|---|
+| Arch Linux | `packaging/msi-ec/arch/PKGBUILD` | `msi-ec-dkms-0.19-1-any.pkg.tar.zst` |
+| Debian / Ubuntu | `packaging/msi-ec/deb/debian/` | `msi-ec-dkms_0.19-1_all.deb` |
+| Fedora | `packaging/msi-ec/rpm/msi-ec-dkms.spec` | `msi-ec-dkms-0.19-1.fc43.noarch.rpm` |
+| openSUSE Tumbleweed | `packaging/msi-ec/suse/msi-ec-dkms.spec` | `msi-ec-dkms-0.19-0.noarch.rpm` |
+
+See `packaging/msi-ec/README.md` for details and the explanation of why DKMS
+source packages (rather than a single prebuilt `.ko`) are provided.
+
 ## Common install layout
 
 All packages install:
@@ -63,3 +79,12 @@ Keyboard RGB control uses hidraw/hidapi and works without the driver.
 - Fedora 43: see `packaging/rpm/README.md`.
 - openSUSE Tumbleweed: use `packaging/suse/msictl.spec` with `rpmbuild`
   after installing the `BuildRequires` listed in the spec.
+
+## Release signing
+
+Release assets are signed with the project GPG key whose public key is
+stored at `packaging/msictl-signing-key.asc` (fingerprint
+`A78A 908D 3C26 B6FA 582A  A1A4 DF6D 426E A141 F172`).  Each asset has a
+detached `.asc` signature, `SHA256SUMS` has `SHA256SUMS.asc`, Arch packages
+also have a binary `.sig` for pacman, and RPM packages carry embedded RPM
+signatures in addition to their `.asc` files.

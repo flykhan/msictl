@@ -1,0 +1,7 @@
+msi-ec-dkms (0.19-1) unstable; urgency=medium
+
+  * Initial Debian/Ubuntu DKMS packaging of msi-ec 0.19.
+  * Install upstream source under /usr/src/msi-ec-0.19 and register it with
+    DKMS, loading msi-ec at boot via /etc/modules-load.d/msi-ec.conf.
+
+ -- flykhan <22644949+flykhan@users.noreply.github.com>  Tue, 22 Dec 2026 00:00:00 +0800

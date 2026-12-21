@@ -1,0 +1,25 @@
+Source: msi-ec-dkms
+Section: kernel
+Priority: optional
+Maintainer: flykhan <22644949+flykhan@users.noreply.github.com>
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/BeardOverflow/msi-ec
+Build-Depends: debhelper-compat (= 13)
+
+Package: msi-ec-dkms
+Architecture: all
+Section: kernel
+Priority: optional
+Depends: dkms, make, gcc | build-essential, libc6-dev, ${misc:Depends}
+Recommends: linux-headers-generic | linux-headers-amd64
+Description: DKMS kernel driver for MSI laptop embedded controllers
+ msi-ec is an out-of-tree Linux kernel driver for the embedded controller
+ (EC) found on MSI laptops, exposing fan, battery, and LED controls through
+ sysfs.  This package builds the driver with DKMS for the running kernel
+ and supports MSI GS65 Stealth Thin 8RF (MS-16Q2) models.
+ .
+ The driver is distributed under the GNU General Public License v2 or
+ later.  After installation, DKMS compiles the module for the currently
+ running kernel; matching linux-headers packages must be installed for
+ the target kernel.

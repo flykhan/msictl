@@ -29,10 +29,39 @@ sudo systemctl enable --now msictl-daemon.service
 msictl status
 ```
 
-所有发行版包都需要额外安装社区 `msi-ec` DKMS 驱动才能使用风扇控制（Arch AUR
-`msi-ec-dkms-git`，其他发行版从 <https://github.com/MControlSuite/msi-ec> 构建），
-包内不包含该驱动。键盘 RGB 控制不依赖该驱动。各发行版打包说明见
-[`packaging/README.md`](packaging/README.md)。
+### 配套 `msi-ec-dkms` 驱动包
+
+风扇控制需要社区 `msi-ec` DKMS 驱动。Release 同时提供它的 DKMS 源码包
+（上游版本 0.19，commit `92102fc`，GPL-2.0-or-later），安装时由 DKMS 按当前内核
+自动编译，需要匹配的 kernel headers：
+
+| 发行版 | 安装包 | 安装命令 |
+|---|---|---|
+| Arch Linux | `msi-ec-dkms-0.19-1-any.pkg.tar.zst` | `sudo pacman -U ./msi-ec-dkms-0.19-1-any.pkg.tar.zst` |
+| Debian / Ubuntu | `msi-ec-dkms_0.19-1_all.deb` | `sudo apt install ./msi-ec-dkms_0.19-1_all.deb` |
+| Fedora 43 | `msi-ec-dkms-0.19-1.fc43.noarch.rpm` | `sudo dnf install ./msi-ec-dkms-0.19-1.fc43.noarch.rpm` |
+| openSUSE Tumbleweed | `msi-ec-dkms-0.19-0.noarch.rpm` | `sudo zypper install --allow-unsigned-rpm ./msi-ec-dkms-0.19-0.noarch.rpm` |
+
+也可以使用 Arch AUR 的 `msi-ec-dkms-git`，或从
+<https://github.com/MControlSuite/msi-ec> 自行构建。键盘 RGB 控制不依赖该驱动。
+各发行版打包说明见 [`packaging/README.md`](packaging/README.md) 和
+[`packaging/msi-ec/README.md`](packaging/msi-ec/README.md)。
+
+### 签名与校验
+
+Release 资产使用项目 GPG 密钥签名（指纹
+`A78A 908D 3C26 B6FA 582A  A1A4 DF6D 426E A141 F172`），公钥见
+[`packaging/msictl-signing-key.asc`](packaging/msictl-signing-key.asc)：
+
+```sh
+gpg --import msictl-signing-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS
+gpg --verify msictl-0.1.0.tar.gz.asc msictl-0.1.0.tar.gz
+```
+
+RPM 包还带有嵌入签名（导入公钥后 `rpmkeys --checksig *.rpm`）；Arch 包提供
+pacman 使用的 `.sig` 分离签名。
 
 ## 依赖
 

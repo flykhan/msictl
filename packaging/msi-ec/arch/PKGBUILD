@@ -1,0 +1,41 @@
+# Maintainer: msictl maintainers
+pkgname=msi-ec-dkms
+pkgver=0.19
+pkgrel=1
+pkgdesc='MSI laptop EC DKMS driver (GS65 MS-16Q2 support, GPL2 upstream)'
+arch=('any')
+url='https://github.com/MControlSuite/msi-ec'
+license=('GPL2')
+depends=('dkms' 'make' 'gcc')
+optdepends=('linux-headers: build the module for the running kernel')
+conflicts=('msi-ec-dkms-git')
+provides=('msi-ec-dkms')
+install='msi-ec-dkms.install'
+source=("msi-ec-$pkgver.tar.gz::https://github.com/flykhan/msictl/releases/download/v0.1.0/msi-ec-$pkgver.tar.gz")
+sha256sums=('d15d4cef9d69c70b79354c6a62def0440370a3632d2f2d0a437135a51db24a49')
+
+package() {
+  cd "$srcdir/msi-ec-$pkgver"
+
+  install -d "$pkgdir/usr/src/msi-ec-$pkgver"
+  install -Dm644 LICENSE \
+    "$pkgdir/usr/src/msi-ec-$pkgver/LICENSE"
+  install -Dm644 Makefile \
+    "$pkgdir/usr/src/msi-ec-$pkgver/Makefile"
+  install -Dm644 Makefile.vars \
+    "$pkgdir/usr/src/msi-ec-$pkgver/Makefile.vars"
+  install -Dm644 README.md \
+    "$pkgdir/usr/src/msi-ec-$pkgver/README.md"
+  install -Dm644 dkms.conf \
+    "$pkgdir/usr/src/msi-ec-$pkgver/dkms.conf"
+  install -Dm644 ec_memory_configuration.h \
+    "$pkgdir/usr/src/msi-ec-$pkgver/ec_memory_configuration.h"
+  install -Dm644 msi-ec.c \
+    "$pkgdir/usr/src/msi-ec-$pkgver/msi-ec.c"
+
+  install -d "$pkgdir/etc/modules-load.d"
+  printf 'msi-ec\n' > "$pkgdir/etc/modules-load.d/msi-ec.conf"
+
+  install -Dm644 LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -1,0 +1,34 @@
+msi-ec-dkms for Debian and Ubuntu
+=================================
+
+This package installs the upstream msi-ec 0.19 DKMS source under
+/usr/src/msi-ec-0.19 and registers it with DKMS as module msi-ec,
+version 0.19.  It supports MSI GS65 Stealth Thin 8RF (MS-16Q2) laptops
+among other MSI models.
+
+Kernel headers
+--------------
+
+DKMS compiles the module for the running kernel when this package is
+configured.  The matching kernel headers must be installed, for example:
+
+  Ubuntu:  sudo apt install linux-headers-generic
+  Debian:  sudo apt install linux-headers-amd64
+
+If headers were not available during installation, install them for the
+running kernel and then run:
+
+  sudo dkms autoinstall
+  sudo modprobe msi-ec
+
+The module is loaded automatically at boot through
+/etc/modules-load.d/msi-ec.conf.
+
+DKMS usage
+----------
+
+  dkms status
+  sudo dkms install -m msi-ec -v 0.19 -k "$(uname -r)"
+  sudo dkms remove -m msi-ec -v 0.19 --all
+
+Upstream project: https://github.com/BeardOverflow/msi-ec

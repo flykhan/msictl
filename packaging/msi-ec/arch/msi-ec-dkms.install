@@ -1,0 +1,31 @@
+post_install() {
+  # Register the module source tree with DKMS; idempotent.
+  dkms add -m msi-ec -v 0.19 2>/dev/null || true
+
+  if [ -d "/lib/modules/$(uname -r)/build" ]; then
+    if ! dkms install -m msi-ec -v 0.19 -k "$(uname -r)"; then
+      echo "msi-ec-dkms: failed to build/install the msi-ec module for kernel $(uname -r)." >&2
+      echo "msi-ec-dkms: install matching linux-headers and run: dkms install -m msi-ec -v 0.19 -k $(uname -r)" >&2
+    fi
+  else
+    echo "msi-ec-dkms: kernel headers for $(uname -r) not found; skipping module build." >&2
+    echo "msi-ec-dkms: install linux-headers and run: dkms install -m msi-ec -v 0.19 -k $(uname -r)" >&2
+  fi
+
+  depmod -a 2>/dev/null || true
+  modprobe msi-ec 2>/dev/null || true
+}
+
+post_upgrade() {
+  post_install
+}
+
+pre_remove() {
+  dkms remove -m msi-ec -v 0.19 --all 2>/dev/null || true
+  depmod -a 2>/dev/null || true
+}
+
+post_remove() {
+  dkms remove -m msi-ec -v 0.19 --all 2>/dev/null || true
+  depmod -a 2>/dev/null || true
+}

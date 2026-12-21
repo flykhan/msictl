@@ -1,0 +1,8 @@
+msi-ec.c usr/src/msi-ec-0.19
+ec_memory_configuration.h usr/src/msi-ec-0.19
+Makefile usr/src/msi-ec-0.19
+Makefile.vars usr/src/msi-ec-0.19
+dkms.conf usr/src/msi-ec-0.19
+LICENSE usr/src/msi-ec-0.19
+README.md usr/src/msi-ec-0.19
+debian/msi-ec.conf etc/modules-load.d

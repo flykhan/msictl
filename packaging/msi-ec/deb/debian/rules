@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+# The upstream Makefile builds a kernel module and needs kernel headers.
+# This package only ships the DKMS source; compilation happens on the
+# target system when DKMS is invoked.
+override_dh_auto_configure:
+	@:
+
+override_dh_auto_build:
+	@:
+
+override_dh_auto_test:
+	@:
+
+override_dh_auto_clean:
+	@:
+
+override_dh_auto_install:
+	@:

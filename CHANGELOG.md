@@ -17,6 +17,12 @@
 - Man pages: `msictl(1)`, `msictl-gui(1)`, `msictl-daemon(8)`.
 - Packaging metadata and binary packages for Arch Linux, Debian/Ubuntu,
   Fedora, and openSUSE.
+- Companion `msi-ec-dkms` 0.19 packages for all four distributions, bundling
+  the GPL-2.0-or-later community `msi-ec` driver source with DKMS scripts so
+  it is built automatically for the running kernel.
+- GPG-signed release assets: detached `.asc` signatures, `SHA256SUMS.asc`,
+  Arch pacman `.sig` files, embedded RPM signatures, and the public signing
+  key (`packaging/msictl-signing-key.asc`).
 
 ### Hardware support
 
