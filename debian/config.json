@@ -1,0 +1,6 @@
+{
+  "emergency_cpu_temp": 92,
+  "emergency_gpu_temp": 87,
+  "restore_delta": 5,
+  "restore_on_exit": true
+}

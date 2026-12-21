@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+if [ "$1" = "configure" ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        if [ -d /run/systemd/system ]; then
+            systemctl enable --now msictl-daemon.service >/dev/null 2>&1 || true
+        fi
+    fi
+
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules >/dev/null 2>&1 || true
+        udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
+    fi
+
+    if command -v dbus-send >/dev/null 2>&1 && [ -S /run/dbus/system_bus_socket ]; then
+        dbus-send --system --type=method_call \
+            --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig \
+            >/dev/null 2>&1 || true
+    fi
+fi
+
+exit 0

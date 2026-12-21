@@ -1,0 +1,36 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	cmake -S . -B build \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=/usr
+
+override_dh_auto_build:
+	cmake --build build --parallel
+
+override_dh_auto_test:
+	QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+
+override_dh_auto_clean:
+	rm -rf build
+
+override_dh_auto_install:
+	DESTDIR=$(CURDIR)/debian/msictl cmake --install build
+	install -Dm644 debian/msictl-daemon.service debian/msictl/usr/lib/systemd/system/msictl-daemon.service
+	install -Dm644 debian/org.msictl.Control.conf debian/msictl/usr/share/dbus-1/system.d/org.msictl.Control.conf
+	install -Dm644 debian/99-msictl.rules debian/msictl/usr/lib/udev/rules.d/99-msictl.rules
+	install -Dm644 debian/ec_sys.conf debian/msictl/usr/lib/modprobe.d/ec_sys.conf
+	install -Dm644 debian/ec_sys-modules.conf debian/msictl/usr/lib/modules-load.d/ec_sys.conf
+	install -Dm644 debian/config.json debian/msictl/etc/msictl/config.json
+	install -d debian/msictl/etc/msictl/profiles
+
+# The maintainer scripts below handle daemon-reload and service enable/start
+# conditionally, so debhelper should not add unconditional systemd snippets.
+override_dh_installsystemd:
+	@:
+
+override_dh_installsystemduser:
+	@:

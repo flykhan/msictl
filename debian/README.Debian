@@ -1,0 +1,36 @@
+msictl for Debian and Ubuntu
+============================
+
+External kernel driver requirement
+----------------------------------
+
+Fan control and temperature monitoring rely on the out-of-tree community
+msi-ec DKMS kernel driver:
+
+  https://github.com/MControlSuite/msi-ec
+
+This driver is not included in the msictl package.  Install it separately
+(for example the msi-ec-dkms package, or build it from the repository above)
+before using the fan features.  After installation, verify that the driver
+is loaded:
+
+  modinfo msi_ec
+  cat /sys/devices/platform/msi-ec/fw_version
+
+Keyboard RGB control talks to the SteelSeries KLC device over hidraw and
+does not require the msi-ec driver.
+
+Services and configuration
+--------------------------
+
+The package installs:
+
+  /usr/lib/systemd/system/msictl-daemon.service
+  /usr/share/dbus-1/system.d/org.msictl.Control.conf
+  /usr/lib/udev/rules.d/99-msictl.rules
+  /usr/lib/modprobe.d/ec_sys.conf
+  /usr/lib/modules-load.d/ec_sys.conf
+  /etc/msictl/config.json
+  /etc/msictl/profiles/
+
+/etc/msictl/config.json is a conffile and is preserved across upgrades.

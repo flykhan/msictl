@@ -10,6 +10,30 @@
 - 前端：`msictl` CLI、`msictl-gui` Qt6 Widgets 图形界面（含 SNI 托盘）、
   `msictl-daemon` root 系统服务（D-Bus `org.msictl.Control`）。
 
+## 发行版安装包
+
+GitHub Releases 提供以下二进制包和源码包（[v0.1.0](https://github.com/flykhan/msictl/releases/tag/v0.1.0)）：
+
+| 发行版 | 安装包 | 安装命令 |
+|---|---|---|
+| Arch Linux | `msictl-0.1.0-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./msictl-0.1.0-1-x86_64.pkg.tar.zst` |
+| Ubuntu 24.04 | `msictl_0.1.0-1_ubuntu24.04_amd64.deb` | `sudo apt install ./msictl_0.1.0-1_ubuntu24.04_amd64.deb` |
+| Debian 13 | `msictl_0.1.0-1_debian13_amd64.deb` | `sudo apt install ./msictl_0.1.0-1_debian13_amd64.deb` |
+| Fedora 43 | `msictl-0.1.0-1.fc43.x86_64.rpm` | `sudo dnf install ./msictl-0.1.0-1.fc43.x86_64.rpm` |
+| openSUSE Tumbleweed | `msictl-0.1.0-0.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./msictl-0.1.0-0.x86_64.rpm` |
+
+安装后启用 daemon：
+
+```sh
+sudo systemctl enable --now msictl-daemon.service
+msictl status
+```
+
+所有发行版包都需要额外安装社区 `msi-ec` DKMS 驱动才能使用风扇控制（Arch AUR
+`msi-ec-dkms-git`，其他发行版从 <https://github.com/MControlSuite/msi-ec> 构建），
+包内不包含该驱动。键盘 RGB 控制不依赖该驱动。各发行版打包说明见
+[`packaging/README.md`](packaging/README.md)。
+
 ## 依赖
 
 Arch Linux：

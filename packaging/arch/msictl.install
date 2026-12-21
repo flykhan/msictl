@@ -1,0 +1,26 @@
+post_install() {
+  # Reload unit files only when systemd is actually running (skip containers/chroots).
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+  fi
+
+  # Refresh udev rules for the MSI keyboard hidraw device.
+  if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules >/dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
+  fi
+
+  # Ask the system D-Bus daemon to reload its policy configuration.
+  if [ -S /run/dbus/system_bus_socket ] && command -v dbus-send >/dev/null 2>&1; then
+    dbus-send --system --type=method_call \
+      --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+      org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+  fi
+
+  # The service is intentionally not enabled or started automatically.
+  # Enable it manually with: systemctl enable --now msictl-daemon.service
+}
+
+post_upgrade() {
+  post_install
+}

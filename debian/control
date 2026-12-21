@@ -1,0 +1,25 @@
+Source: msictl
+Section: utils
+Priority: optional
+Maintainer: flykhan <22644949+flykhan@users.noreply.github.com>
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/flykhan/msictl
+Build-Depends: debhelper-compat (= 13), cmake, pkgconf, qt6-base-dev, libhidapi-dev
+
+Package: msictl
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, dbus, systemd
+Suggests: msi-ec-dkms
+Description: MSI GS65 fan and keyboard RGB control tool
+ msictl controls the cooling fans and the SteelSeries per-key RGB keyboard
+ on MSI GS65 Stealth Thin 8RF (MS-16Q2) laptops running Linux.
+ .
+ It provides the msictl command-line client, the msictl-gui Qt6 graphical
+ front end, and the privileged msictl-daemon system service exposing the
+ org.msictl.Control D-Bus interface.
+ .
+ Fan control and temperature monitoring require the out-of-tree community
+ msi-ec DKMS kernel driver (https://github.com/MControlSuite/msi-ec), which
+ is not shipped in this package and must be installed separately by the
+ user.  Keyboard RGB control uses hidraw and does not require that driver.

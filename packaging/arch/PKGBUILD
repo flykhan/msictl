@@ -1,0 +1,48 @@
+# Maintainer: msictl maintainers
+pkgname=msictl
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Fan and SteelSeries per-key RGB control for MSI GS65 (fan control requires the msi-ec DKMS driver)'
+arch=('x86_64')
+url='https://github.com/flykhan/msictl'
+license=('MIT')
+depends=('qt6-base' 'hidapi' 'dbus' 'systemd')
+optdepends=('msi-ec-dkms-git: community msi-ec DKMS driver required for fan control on MSI GS65')
+makedepends=('cmake' 'pkgconf')
+backup=('etc/msictl/config.json')
+install='msictl.install'
+source=("msictl-$pkgver.tar.gz::https://github.com/flykhan/msictl/releases/download/v$pkgver/msictl-$pkgver.tar.gz")
+# NOTE: The GitHub Release tarball does not exist yet. The lead maintainer will
+# replace 'SKIP' with the real sha256 after creating the final release tarball.
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  cmake -S . -B build \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build -j
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  DESTDIR="$pkgdir" cmake --install build
+
+  install -Dm644 packaging/msictl-daemon.service \
+    "$pkgdir/usr/lib/systemd/system/msictl-daemon.service"
+  sed -i 's|/usr/local/bin/msictl-daemon|/usr/bin/msictl-daemon|g' \
+    "$pkgdir/usr/lib/systemd/system/msictl-daemon.service"
+
+  install -Dm644 packaging/org.msictl.Control.conf \
+    "$pkgdir/usr/share/dbus-1/system.d/org.msictl.Control.conf"
+  install -Dm644 packaging/99-msictl.rules \
+    "$pkgdir/usr/lib/udev/rules.d/99-msictl.rules"
+  install -Dm644 packaging/ec_sys.conf \
+    "$pkgdir/usr/lib/modprobe.d/ec_sys.conf"
+  install -Dm644 packaging/ec_sys-modules.conf \
+    "$pkgdir/usr/lib/modules-load.d/ec_sys.conf"
+  install -Dm644 packaging/config.json \
+    "$pkgdir/etc/msictl/config.json"
+  install -d "$pkgdir/etc/msictl/profiles"
+}
