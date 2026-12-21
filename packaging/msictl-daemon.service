@@ -1,0 +1,16 @@
+[Unit]
+Description=MSI GS65 fan and keyboard RGB control daemon (msictl)
+After=systemd-modules-load.service
+ConditionPathExists=/sys/devices/platform/msi-ec/fw_version
+
+[Service]
+Type=dbus
+BusName=org.msictl.Control
+ExecStart=/usr/local/bin/msictl-daemon
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
