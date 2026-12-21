@@ -37,6 +37,20 @@ add_executable(msictl-gui
 )
 target_link_libraries(msictl-gui PRIVATE Qt6::Widgets Qt6::DBus)
 
+include(GNUInstallDirs)
+install(TARGETS msictl msictl-gui msictl-daemon
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+install(FILES
+    man/msictl.1
+    man/msictl-gui.1
+    DESTINATION ${CMAKE_INSTALL_MANDIR}/man1
+)
+install(FILES
+    man/msictl-daemon.8
+    DESTINATION ${CMAKE_INSTALL_MANDIR}/man8
+)
+
 enable_testing()
 add_executable(test_fan tests/test_fan.cpp)
 target_link_libraries(test_fan PRIVATE msictl_core)
