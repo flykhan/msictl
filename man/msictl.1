@@ -1,0 +1,151 @@
+.TH MSICTL 1 "2026-12-22" "msictl 0.1.0" "User Commands"
+.SH NAME
+msictl \- control fans and keyboard RGB on MSI GS65 laptops
+.SH SYNOPSIS
+.B msictl
+[\fB\-\-json\fR|\fB\-j\fR] \fIcommand\fR [\fIoptions\fR]
+.br
+.B msictl
+\fB\-\-help\fR | \fBhelp\fR
+.br
+.B msictl
+\fB\-\-version\fR
+.SH DESCRIPTION
+.B msictl
+is a command line client for
+.BR msictl-daemon (8),
+the privileged daemon that controls the embedded controller (EC) fan
+interface and the SteelSeries per-key RGB keyboard on an MSI GS65
+Stealth Thin 8RF (MS-16Q2).
+.PP
+The client talks to the daemon over the system D-Bus
+(\fBorg.msictl.Control\fR), so normal users in the \fBwheel\fR group can
+query and change settings without running as root.
+.SH OPTIONS
+.TP
+.BR \-j ", " \-\-json
+Print the daemon reply as compact JSON instead of human-readable text.
+.TP
+.BR \-h ", " \-\-help ", " help
+Show command help and exit.
+.TP
+.B \-\-version
+Show the program version and exit.
+.SH COMMANDS
+.TP
+.B status
+Show firmware version, CPU/GPU temperature and fan speed, fan mode,
+Shift mode, Cooler Boost state, CPU/GPU fan curves, keyboard state and
+the active safety thresholds.
+.TP
+.BI monitor " [\-\-interval " N "]"
+Poll status every \fIN\fR seconds (default 1) until interrupted.
+With \fB\-\-json\fR, print one JSON object per line.
+.TP
+.BI "fan mode " "auto|silent|advanced"
+Select the fan control mode.  \fBadvanced\fR follows the custom fan
+curve stored in the EC.
+.TP
+.BI "fan boost " "on|off"
+Enable or disable Cooler Boost (fans at maximum speed).
+.TP
+.B fan curve get
+Print the current CPU and GPU fan curves.
+.TP
+.BI "fan curve set \-\-cpu " spec " \-\-gpu " spec " [\-\-no\-apply]"
+Write new CPU and GPU fan curves.  Each \fIspec\fR has the form
+\fIt1,t2,t3,t4,t5,t6;s1,s2,s3,s4,s5,s6,s7\fR: six strictly increasing
+temperature thresholds in degrees Celsius (30\-100) followed by seven
+fan duty values in percent (0\-100).  By default the fan mode is switched
+to \fBadvanced\fR; use \fB\-\-no\-apply\fR to write the curve without
+changing the mode.
+.TP
+.BI "fan curve apply " "silent|balanced|performance|max"
+Apply a built-in CPU/GPU fan curve preset and switch to \fBadvanced\fR.
+.TP
+.BI "fan speed " percent
+Create a flat fan curve at \fIpercent\fR for both fans and switch to
+\fBadvanced\fR.  The CPU curve validation requires the highest speed
+step to be at least 30 percent.
+.TP
+.BI "shift " "eco|comfort|sport|turbo"
+Select the EC Shift power profile.
+.TP
+.BI "kbd color " "#RRGGBB|off"
+Set the whole keyboard to a solid colour, or turn it off.
+.TP
+.BI "kbd brightness " "0\-100"
+Set keyboard brightness by scaling the stored key colours.
+.TP
+.B kbd off
+Turn the keyboard backlight off.
+.TP
+.BI "kbd apply " file
+Apply a keyboard colour JSON file.  The file may contain
+\fB{"all":"#RRGGBB"}\fR, or \fB{"keys":{"A":"#ff0000",...}}\fR, or a
+bare key-to-colour object.
+.TP
+.BI "kbd map " "A=#ff0000,W=#00ff00"
+Set one or more individual keys using comma-separated \fIKEY=#RRGGBB\fR
+pairs.  Key names are upper-case evdev names such as \fBESC\fR,
+\fBF1\fR, \fBA\fR, \fBSPACE\fR, \fBLEFTCTRL\fR and \fBFN\fR.
+.TP
+.B profile list
+List saved configuration profiles.
+.TP
+.BI "profile save " name
+Save the current fan modes, curves and keyboard colours as a profile.
+.TP
+.BI "profile load " name
+Apply a saved profile.
+.TP
+.BI "profile delete " name
+Delete a saved profile.
+.SH FAN CURVE FORMAT
+The MS-16Q2 EC stores six temperature thresholds and seven duty values
+per fan.  Duty value 0 applies below the first threshold, values 1\-5
+apply between consecutive thresholds, and value 6 applies above the
+last threshold.
+.SH EXAMPLES
+.nf
+msictl status
+msictl --json status
+msictl monitor --interval 2
+msictl fan mode auto
+msictl fan boost on
+msictl fan curve get
+msictl fan curve set \\
+  --cpu "55,64,70,76,82,88;45,50,60,75,75,75,75" \\
+  --gpu "55,61,65,71,77,87;0,50,55,60,65,68,78"
+msictl fan curve apply balanced
+msictl fan speed 60
+msictl shift turbo
+msictl kbd color "#00aaff"
+msictl kbd map "A=#ff0000,W=#00ff00,SPACE=#0000ff"
+msictl kbd apply colors.json
+msictl profile save gaming
+msictl profile load gaming
+.fi
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Daemon unavailable, request rejected, or hardware operation failed.
+.TP
+.B 2
+Invalid command line usage or invalid argument.
+.SH FILES
+.TP
+.I /etc/msictl/config.json
+Daemon safety thresholds and exit-restore policy.
+.TP
+.I /etc/msictl/profiles/*.json
+Saved configuration profiles.
+.SH SEE ALSO
+.BR msictl-gui (1),
+.BR msictl-daemon (8),
+.BR systemctl (1)
+.SH AUTHOR
+flykhan

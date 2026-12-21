@@ -64,6 +64,7 @@ QString usageText()
         "Global options:\n"
         "  -j, --json          Output compact JSON\n"
         "  -h, --help          Show this help\n"
+        "      help            Alias for --help\n"
         "      --version       Show version\n"
         "\n"
         "Commands:\n"
@@ -109,7 +110,14 @@ QString usageText()
         "  msictl profile list\n"
         "  msictl profile save gaming\n"
         "  msictl profile load gaming\n"
-        "  msictl profile delete gaming\n");
+        "  msictl profile delete gaming\n"
+        "\n"
+        "Exit status:\n"
+        "  0  success\n"
+        "  1  daemon unavailable or operation failed\n"
+        "  2  invalid usage or argument\n"
+        "\n"
+        "See also: man msictl\n");
 }
 
 QString helpText()
@@ -1005,6 +1013,10 @@ int main(int argc, char **argv)
     }
 
     if (wantHelp) {
+        writeOut(helpText());
+        return 0;
+    }
+    if (!args.isEmpty() && args.first() == QLatin1String("help")) {
         writeOut(helpText());
         return 0;
     }

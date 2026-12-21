@@ -1,0 +1,48 @@
+.TH MSICTL-GUI 1 "2026-12-22" "msictl 0.1.0" "User Commands"
+.SH NAME
+msictl-gui \- Qt6 graphical control panel for MSI GS65 fans and keyboard RGB
+.SH SYNOPSIS
+.B msictl-gui
+[\fB\-\-help\fR|\fB\-h\fR] [\fB\-\-version\fR|\fB\-V\fR]
+.SH DESCRIPTION
+.B msictl-gui
+is the Qt6 Widgets front end for
+.BR msictl-daemon (8).
+It talks to the daemon over the system D-Bus and does not require root
+privileges.
+.PP
+The window contains two tabs:
+.TP
+.B Fan
+Live CPU/GPU temperatures and fan speeds, fan mode
+(\fBauto\fR/\fBsilent\fR/\fBadvanced\fR), Cooler Boost, Shift mode, a
+fan curve editor with CPU/GPU preview and draggable speed points, built-in
+presets, and a fixed-speed mode.
+.TP
+.B Keyboard
+Whole-keyboard colour selection, colour presets, brightness, per-key
+colour assignment, and backlight off.  Only safe static colour commands
+are supported; dynamic effect packets are intentionally not sent.
+.PP
+On Wayland compositors with a StatusNotifierItem host (for example
+\fBniri\fR with \fBquickshell\fR/\fBinir-shell\fR), the application also
+provides a tray icon with quick actions.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show usage and exit.
+.TP
+.BR \-V ", " \-\-version
+Show the program version and exit.
+.SH FILES
+.TP
+.I /etc/msictl/config.json
+Daemon safety thresholds and exit-restore policy.
+.TP
+.I /etc/msictl/profiles/*.json
+Saved configuration profiles.
+.SH SEE ALSO
+.BR msictl (1),
+.BR msictl-daemon (8)
+.SH AUTHOR
+flykhan

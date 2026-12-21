@@ -20,6 +20,10 @@ install -Dm755 "$BUILD/msictl-daemon" /usr/local/bin/msictl-daemon
 install -Dm755 "$BUILD/msictl" /usr/local/bin/msictl
 install -Dm755 "$BUILD/msictl-gui" /usr/local/bin/msictl-gui
 
+install -Dm644 "$ROOT/man/msictl.1" /usr/local/share/man/man1/msictl.1
+install -Dm644 "$ROOT/man/msictl-gui.1" /usr/local/share/man/man1/msictl-gui.1
+install -Dm644 "$ROOT/man/msictl-daemon.8" /usr/local/share/man/man8/msictl-daemon.8
+
 install -Dm644 "$ROOT/packaging/msictl-daemon.service" /etc/systemd/system/msictl-daemon.service
 install -Dm644 "$ROOT/packaging/org.msictl.Control.conf" /etc/dbus-1/system.d/org.msictl.Control.conf
 install -Dm644 "$ROOT/packaging/ec_sys.conf" /etc/modprobe.d/ec_sys.conf
@@ -46,5 +50,9 @@ for _ in $(seq 1 30); do
   fi
   sleep 0.2
 done
+
+if command -v mandb >/dev/null 2>&1; then
+  mandb -q >/dev/null 2>&1 || true
+fi
 
 echo "msictl installed. Try: msictl status"

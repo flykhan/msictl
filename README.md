@@ -42,6 +42,16 @@ hidraw udev 规则，并启动 `msictl-daemon`。
 
 ## 使用
 
+### 帮助与手册
+
+```sh
+msictl --help          # 或 msictl help
+msictl-gui --help
+man msictl             # CLI 手册
+man msictl-gui         # GUI 手册
+man msictl-daemon      # daemon / D-Bus / 配置说明
+```
+
 ### CLI
 
 ```sh

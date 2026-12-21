@@ -1,0 +1,131 @@
+.TH MSICTL-DAEMON 8 "2026-12-22" "msictl 0.1.0" "System Administration"
+.SH NAME
+msictl-daemon \- privileged MSI GS65 fan and keyboard RGB control daemon
+.SH SYNOPSIS
+.B msictl-daemon
+[\fB\-\-help\fR|\fB\-h\fR] [\fB\-\-help\-all\fR] [\fB\-\-version\fR|\fB\-v\fR]
+.SH DESCRIPTION
+.B msictl-daemon
+is a root system service that owns all hardware access for
+.BR msictl (1)
+and
+.BR msictl-gui (1).
+It reads and writes the embedded controller (EC) through
+\fB/sys/kernel/debug/ec/ec0/io\fR (requiring \fBec_sys\fR loaded with
+\fBwrite_support=1\fR) and controls the SteelSeries KLC per-key RGB
+keyboard (USB \fB1038:1122\fR) through \fBhidraw\fR.
+.PP
+The daemon exposes the D-Bus service \fBorg.msictl.Control\fR on the
+system bus at object path \fB/org/msictl/Control\fR.  A temperature
+watchdog checks CPU and GPU temperatures once per second and enables
+Cooler Boost automatically when a threshold is exceeded or a fan is
+stalled at high temperature.  On clean shutdown it restores the fan mode
+to \fBauto\fR and turns Cooler Boost off unless disabled in the
+configuration.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show command line help and exit.
+.TP
+.B \-\-help\-all
+Show Qt generic options as well.
+.TP
+.BR \-v ", " \-\-version
+Show the program version and exit.
+.SH CONFIGURATION
+.TP
+.I /etc/msictl/config.json
+JSON object with the following keys:
+.RS
+.TP
+.B emergency_cpu_temp
+CPU emergency threshold in degrees Celsius (clamped to 70\-100,
+default 92).
+.TP
+.B emergency_gpu_temp
+GPU emergency threshold in degrees Celsius (clamped to 65\-95,
+default 87).
+.TP
+.B restore_delta
+Hysteresis in degrees Celsius before restoring the previous Cooler Boost
+state (default 5).
+.TP
+.B restore_on_exit
+If true (default), restore \fBauto\fR mode and disable Cooler Boost when
+the daemon stops.
+.RE
+.TP
+.I /etc/msictl/profiles/*.json
+Profiles written by \fBmsictl profile save\fR.
+.SH D-BUS INTERFACE
+All methods return a JSON string containing \fB{"ok":true,...}\fR or
+\fB{"ok":false,"error":"..."}\fR.
+.TP
+.B Status()
+Return cached status (firmware, temperatures, fan speeds, modes, curves,
+keyboard state, safety configuration).
+.TP
+.B GetFanCurve()
+Read CPU and GPU curves from the EC.
+.TP
+.BI SetFanCurve( cpuJson ", " gpuJson ", " applyAdvanced )
+Validate and write both fan curves; optionally switch to \fBadvanced\fR.
+.TP
+.BI SetFanMode( mode )
+Set \fBauto\fR, \fBsilent\fR or \fBadvanced\fR.
+.TP
+.BI SetCoolerBoost( on )
+Enable or disable Cooler Boost.
+.TP
+.BI SetShiftMode( mode )
+Set \fBeco\fR, \fBcomfort\fR, \fBsport\fR or \fBturbo\fR.
+.TP
+.BI SetFanSpeedPercent( percent )
+Apply a flat fan curve and switch to \fBadvanced\fR.
+.TP
+.BI SetKeyboardAll( color )
+Set all keys to \fB#RRGGBB\fR.
+.TP
+.BI SetKeyboardMap( json ", " merge )
+Set individual keys from a JSON key-to-colour object.
+.TP
+.BI SetKeyboardBrightness( percent )
+Set keyboard brightness 0\-100.
+.TP
+.B KeyboardOff()
+Turn the keyboard backlight off.
+.TP
+.B ListProfiles() ", " SaveProfile( name ) ", " LoadProfile( name ) ", " DeleteProfile( name )
+Manage saved profiles.
+.SH SIGNALS
+.TP
+.B SIGTERM, SIGINT
+Perform a clean shutdown: stop the watchdog, restore \fBauto\fR fan mode
+and Cooler Boost off (if \fBrestore_on_exit\fR is enabled), and release
+the D-Bus name.
+.SH FILES
+.TP
+.I /etc/systemd/system/msictl-daemon.service
+Systemd unit installed by \fBpackaging/install.sh\fR.
+.TP
+.I /etc/dbus-1/system.d/org.msictl.Control.conf
+D-Bus policy allowing the \fBwheel\fR group to call the service.
+.TP
+.I /etc/modprobe.d/ec_sys.conf
+Sets \fBoptions ec_sys write_support=1\fR.
+.TP
+.I /etc/modules-load.d/ec_sys.conf
+Loads \fBec_sys\fR at boot.
+.SH SECURITY
+The daemon must run as root because EC writes and raw HID access require
+privileges.  Unprivileged users communicate only through the D-Bus
+interface; the installed D-Bus policy grants access to the \fBwheel\fR
+group.  The service is restricted to the MSI GS65 EC layout and validates
+all fan curves before writing them.
+.SH SEE ALSO
+.BR msictl (1),
+.BR msictl-gui (1),
+.BR systemctl (1),
+.BR modprobe (8)
+.SH AUTHOR
+flykhan
