@@ -1,17 +1,19 @@
 # msictl Fedora RPM packaging
 
-Build the source tarball and RPM inside a Fedora container:
+Build the RPM from the release source tarball inside a Fedora container:
 
 ```sh
 mkdir -p /tmp/msictl-rpm/rpmbuild/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
-git archive --format=tar.gz \
-  --prefix=msictl-0.2.0/ HEAD -o /tmp/msictl-rpm/rpmbuild/SOURCES/msictl-0.2.0.tar.gz
+cp dist/release/msictl-0.2.0.tar.gz /tmp/msictl-rpm/rpmbuild/SOURCES/
 cp packaging/rpm/msictl.spec /tmp/msictl-rpm/rpmbuild/SPECS/
 podman run --rm -v /tmp/msictl-rpm/rpmbuild:/rpmbuild:Z docker.io/library/fedora:43 \
   bash -c 'dnf install -y rpm-build cmake gcc-c++ pkgconf-pkg-config \
     qt6-qtbase-devel hidapi-devel systemd-rpm-macros && \
     rpmbuild --define "_topdir /rpmbuild" -bb /rpmbuild/SPECS/msictl.spec'
 ```
+
+The spec's `%check` section runs the four CTest suites (`test_fan`, `test_kbd`,
+`test_presets`, `test_hotkey`) during the RPM build.
 
 Install on Fedora:
 

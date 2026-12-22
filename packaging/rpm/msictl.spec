@@ -50,6 +50,9 @@ package. Users in the wheel group may talk to the daemon over D-Bus.
 %cmake -DCMAKE_BUILD_TYPE=Release
 %cmake_build
 
+%check
+%ctest
+
 %install
 %cmake_install
 
@@ -117,6 +120,7 @@ fi
 %{_udevrulesdir}/99-msictl.rules
 %{_prefix}/lib/modprobe.d/ec_sys.conf
 %{_prefix}/lib/modules-load.d/ec_sys.conf
+%dir %{_sysconfdir}/msictl
 %config(noreplace) %{_sysconfdir}/msictl/config.json
 %dir %{_sysconfdir}/msictl/profiles
 %dir %{_sysconfdir}/msictl/keyboard-profiles

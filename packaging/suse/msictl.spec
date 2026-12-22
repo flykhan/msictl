@@ -79,7 +79,7 @@ loading the msi_ec module.
 
 # systemd unit: use the distribution binary path /usr/bin instead of /usr/local/bin.
 install -Dm644 packaging/msictl-daemon.service %{buildroot}%{_unitdir}/msictl-daemon.service
-sed -i 's|/usr/local/bin/msictl-daemon|/usr/bin/msictl-daemon|' %{buildroot}%{_unitdir}/msictl-daemon.service
+sed -i 's|^ExecStart=.*|ExecStart=/usr/bin/msictl-daemon|' %{buildroot}%{_unitdir}/msictl-daemon.service
 
 # D-Bus policy, udev rule, kernel module configuration.
 install -Dm644 packaging/org.msictl.Control.conf %{buildroot}%{_datadir}/dbus-1/system.d/org.msictl.Control.conf
@@ -123,6 +123,12 @@ fi
 if command -v dbus-send >/dev/null 2>&1; then
     dbus-send --system --type=method_call --dest=org.freedesktop.DBus \
         / org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || true
 fi
 exit 0
 
