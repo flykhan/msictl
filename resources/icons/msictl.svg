@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>MSIctl</title>
+  <desc>MSIctl — fan and per-key RGB keyboard control center for MSI GS65</desc>
+  <defs>
+    <!-- Deep blue-grey tile -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16233d"/>
+      <stop offset="0.55" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7dd3fc" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#2563eb" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <!-- Soft cyan glow behind the impeller -->
+    <radialGradient id="glowGrad" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Turbine blades: blue at the hub, icy cyan at the tips -->
+    <linearGradient id="bladeGrad" x1="0.05" y1="0.95" x2="0.95" y2="0.08">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="0.45" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
+    </linearGradient>
+
+    <!-- Hub -->
+    <radialGradient id="hubGrad" cx="0.38" cy="0.32" r="0.78">
+      <stop offset="0" stop-color="#e0f2fe"/>
+      <stop offset="0.42" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </radialGradient>
+
+    <!-- Keycap body -->
+    <linearGradient id="keyGrad" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="0.5" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded-square application tile -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bgGrad)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#rimGrad)" stroke-width="6"/>
+
+  <!-- Ambient glow -->
+  <circle cx="240" cy="236" r="196" fill="url(#glowGrad)"/>
+
+  <!-- Three-blade turbine impeller -->
+  <g transform="translate(240 236)">
+    <g transform="scale(0.93) rotate(-40)">
+      <path d="M -20 -42 C -44 -84 -38 -140 -4 -170 C 14 -188 44 -194 62 -178 C 44 -172 30 -160 24 -140 C 12 -102 14 -68 30 -40 C 12 -46 -6 -48 -20 -42 Z" fill="url(#bladeGrad)"/>
+      <path d="M -20 -42 C -44 -84 -38 -140 -4 -170 C 14 -188 44 -194 62 -178 C 44 -172 30 -160 24 -140 C 12 -102 14 -68 30 -40 C 12 -46 -6 -48 -20 -42 Z" fill="url(#bladeGrad)" transform="rotate(120)"/>
+      <path d="M -20 -42 C -44 -84 -38 -140 -4 -170 C 14 -188 44 -194 62 -178 C 44 -172 30 -160 24 -140 C 12 -102 14 -68 30 -40 C 12 -46 -6 -48 -20 -42 Z" fill="url(#bladeGrad)" transform="rotate(240)"/>
+      <!-- Thin curved highlights near the leading edges for depth -->
+      <path d="M -26 -58 C -44 -96 -38 -142 -8 -171" fill="none" stroke="#e0f2fe" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+      <path d="M -26 -58 C -44 -96 -38 -142 -8 -171" fill="none" stroke="#e0f2fe" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round" transform="rotate(120)"/>
+      <path d="M -26 -58 C -44 -96 -38 -142 -8 -171" fill="none" stroke="#e0f2fe" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round" transform="rotate(240)"/>
+    </g>
+    <!-- Hub with dark cut-out ring separating it from the blades -->
+    <circle cx="0" cy="0" r="58" fill="#0b1220"/>
+    <circle cx="0" cy="0" r="50" fill="url(#hubGrad)"/>
+    <circle cx="0" cy="0" r="26" fill="none" stroke="#0b1220" stroke-opacity="0.32" stroke-width="5"/>
+    <circle cx="0" cy="0" r="10" fill="#e0f2fe" fill-opacity="0.92"/>
+  </g>
+
+  <!-- Fused RGB keycap, lower-right -->
+  <g>
+    <rect x="332" y="332" width="112" height="112" rx="34" fill="#0b1220"/>
+    <rect x="344" y="344" width="88" height="88" rx="24" fill="url(#keyGrad)"/>
+    <rect x="352" y="352" width="72" height="72" rx="18" fill="none" stroke="#e0f2fe" stroke-opacity="0.35" stroke-width="3"/>
+    <circle cx="366" cy="388" r="7.5" fill="#67e8f9"/>
+    <circle cx="388" cy="388" r="7.5" fill="#c084fc"/>
+    <circle cx="410" cy="388" r="7.5" fill="#fb7185"/>
+  </g>
+</svg>

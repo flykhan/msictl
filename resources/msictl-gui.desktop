@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=MSIctl
+GenericName=MSI GS65 Control Center
+Comment=Control fans and SteelSeries per-key RGB keyboard on MSI GS65
+Exec=msictl-gui
+Icon=msictl
+Terminal=false
+Categories=System;Utility;Settings;HardwareSettings;
+Keywords=MSI;GS65;fan;RGB;keyboard;cooling;control;
+StartupNotify=true
+StartupWMClass=msictl-gui
+SingleMainWindow=true

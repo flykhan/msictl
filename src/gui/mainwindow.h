@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QMainWindow>
+#include <QObject>
 #include <QVariant>
 #include <QVector>
 
@@ -31,6 +32,9 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
+
+    static QIcon applicationIcon();
+    void showFromHotkey();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -119,4 +123,29 @@ private:
     bool m_quitRequested = false;
     bool m_online = false;
     bool m_statusPending = false;
+};
+
+// Exported on the session bus so the daemon / Fn hotkey helper can bring the
+// (possibly tray-hidden) window back to the foreground.
+class GuiService : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.msictl.Gui")
+
+public:
+    explicit GuiService(MainWindow *window, QObject *parent = nullptr)
+        : QObject(parent)
+        , m_window(window)
+    {
+    }
+
+public slots:
+    void Show()
+    {
+        if (m_window) {
+            m_window->showFromHotkey();
+        }
+    }
+
+private:
+    MainWindow *m_window = nullptr;
 };

@@ -1,8 +1,8 @@
 # Maintainer: msictl maintainers
 pkgname=msictl
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
-pkgdesc='Fan and SteelSeries per-key RGB control for MSI GS65 (fan control requires the msi-ec DKMS driver)'
+pkgdesc='Fan, Fn hotkey and SteelSeries per-key RGB control for MSI GS65 (fan control requires the msi-ec DKMS driver)'
 arch=('x86_64')
 url='https://github.com/flykhan/msictl'
 license=('MIT')
@@ -12,7 +12,7 @@ makedepends=('cmake' 'pkgconf')
 backup=('etc/msictl/config.json')
 install='msictl.install'
 source=("msictl-$pkgver.tar.gz::https://github.com/flykhan/msictl/releases/download/v$pkgver/msictl-$pkgver.tar.gz")
-sha256sums=('4037a44c28cd1454061f0ccefdbe84480c85f09721b070b2e6860439cada4727')
+sha256sums=('SKIP')
 
 build() {
   cd "$srcdir/$pkgname-$pkgver"
@@ -43,4 +43,5 @@ package() {
   install -Dm644 packaging/config.json \
     "$pkgdir/etc/msictl/config.json"
   install -d "$pkgdir/etc/msictl/profiles"
+  install -d "$pkgdir/etc/msictl/keyboard-profiles"
 }

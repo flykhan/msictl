@@ -1,19 +1,27 @@
 #include "daemon.h"
 
 #include "core/dbus_contract.h"
+#include "core/hotkey_listener.h"
+#include "core/keyboard_presets.h"
 #include "core/types.h"
 
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDBusMessage>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QtDebug>
+
+#include <pwd.h>
 
 using namespace msictl;
 
@@ -28,6 +36,11 @@ Daemon::~Daemon() {
 }
 
 void Daemon::loadConfig() {
+    m_hotkeyActions.clear();
+    m_hotkeyActions.insert(QStringLiteral("fn_f7"), QStringLiteral("show_gui"));
+    m_hotkeyActions.insert(QStringLiteral("fn_home"), QStringLiteral("next_keyboard_profile"));
+    m_hotkeyActions.insert(QStringLiteral("fn_pgup_pgdn"), QStringLiteral("none"));
+
     QFile file(QStringLiteral("/etc/msictl/config.json"));
     if (!file.exists() || !file.open(QIODevice::ReadOnly)) {
         return;
@@ -48,6 +61,22 @@ void Daemon::loadConfig() {
     m_emergencyCpuTemp = qBound(70, m_emergencyCpuTemp, 100);
     m_emergencyGpuTemp = qBound(65, m_emergencyGpuTemp, 95);
     m_restoreDelta = qBound(1, m_restoreDelta, 20);
+
+    const QJsonObject hotkeys = obj.value(QStringLiteral("hotkeys")).toObject();
+    const QStringList keys = {QStringLiteral("fn_f7"), QStringLiteral("fn_home"),
+                              QStringLiteral("fn_pgup_pgdn")};
+    for (const QString &key : keys) {
+        QString action = hotkeys.value(key).toString().trimmed().toLower();
+        if (action == QStringLiteral("hardware")) {
+            action = QStringLiteral("none");
+        }
+        if (action == QStringLiteral("show_gui") ||
+            action == QStringLiteral("next_keyboard_profile") ||
+            action == QStringLiteral("prev_keyboard_profile") ||
+            action == QStringLiteral("none")) {
+            m_hotkeyActions.insert(key, action);
+        }
+    }
 }
 
 bool Daemon::start(QString *error) {
@@ -84,6 +113,22 @@ bool Daemon::start(QString *error) {
         return false;
     }
 
+    m_hotkeys = new HotkeyListener(this);
+    connect(m_hotkeys, &HotkeyListener::hotkeyPressed, this, [this](const QString &key) {
+        const QString result = executeHotkey(key);
+        const QJsonObject obj = QJsonDocument::fromJson(result.toUtf8()).object();
+        if (!obj.value(QStringLiteral("ok")).toBool()) {
+            qWarning().noquote() << "msictl-daemon: hotkey" << key
+                                 << "failed:" << obj.value(QStringLiteral("error")).toString();
+        }
+    });
+    QString hotkeyError;
+    if (!m_hotkeys->start(&hotkeyError)) {
+        qWarning().noquote() << "msictl-daemon: hotkey listener unavailable:" << hotkeyError;
+    } else {
+        qInfo().noquote() << "msictl-daemon: hotkey listener active (Fn+F7 / Fn+Home)";
+    }
+
     m_timer.start();
     m_started = true;
     qInfo().noquote() << "msictl-daemon: started (fan" << (m_fanAvailable ? "ok" : "unavailable")
@@ -97,6 +142,9 @@ void Daemon::shutdown() {
     }
     m_shutdownDone = true;
     m_timer.stop();
+    if (m_hotkeys) {
+        m_hotkeys->stop();
+    }
 
     if (m_fanAvailable && m_restoreOnExit) {
         QString err;
@@ -136,7 +184,9 @@ QJsonObject Daemon::statusObject() {
     QJsonObject root = m_cachedStatus.toJson();
     root.insert("ok", true);
     root.insert("fan_available", m_fanAvailable);
-    root.insert("keyboard", m_kbd.stateJson());
+    QJsonObject keyboard = m_kbd.stateJson();
+    keyboard.insert(QStringLiteral("profile"), m_currentKeyboardProfile);
+    root.insert("keyboard", keyboard);
 
     QJsonObject safety;
     safety.insert("emergency_cpu_temp", m_emergencyCpuTemp);
@@ -263,6 +313,7 @@ QString Daemon::SetKeyboardAll(const QString &color) {
     if (!m_kbd.setAll(parsed, &err)) {
         return fail(err);
     }
+    m_currentKeyboardProfile = QStringLiteral("custom");
     QJsonObject extra;
     extra.insert("color", parsed.name(QColor::HexRgb));
     return ok(extra);
@@ -287,6 +338,7 @@ QString Daemon::SetKeyboardMap(const QString &json, bool merge) {
     if (!m_kbd.setMap(keys, merge, &err)) {
         return fail(err);
     }
+    m_currentKeyboardProfile = QStringLiteral("custom");
     QJsonObject extra;
     extra.insert("keys", keys.size());
     extra.insert("merge", merge);
@@ -301,6 +353,7 @@ QString Daemon::SetKeyboardBrightness(int percent) {
     if (!m_kbd.setBrightness(percent, &err)) {
         return fail(err);
     }
+    m_currentKeyboardProfile = QStringLiteral("custom");
     QJsonObject extra;
     extra.insert("brightness", percent);
     return ok(extra);
@@ -311,11 +364,16 @@ QString Daemon::KeyboardOff() {
     if (!m_kbd.off(&err)) {
         return fail(err);
     }
+    m_currentKeyboardProfile = QStringLiteral("custom");
     return ok();
 }
 
 QString Daemon::profileDir() const {
     return QStringLiteral("/etc/msictl/profiles");
+}
+
+QString Daemon::keyboardProfileDir() const {
+    return QStringLiteral("/etc/msictl/keyboard-profiles");
 }
 
 bool Daemon::validateProfileName(const QString &name, QString *error) const {
@@ -455,6 +513,9 @@ QString Daemon::LoadProfile(const QString &name) {
             return fail(kbdError);
         }
     }
+    if (!keyboard.isEmpty()) {
+        m_currentKeyboardProfile = QStringLiteral("custom");
+    }
 
     QJsonObject extra;
     extra.insert("profile", name);
@@ -476,6 +537,353 @@ QString Daemon::DeleteProfile(const QString &name) {
     QJsonObject extra;
     extra.insert("profile", name);
     return ok(extra);
+}
+
+QStringList Daemon::keyboardProfileNames() const {
+    QStringList names;
+    for (const KeyboardPreset &preset : builtinKeyboardPresets()) {
+        names << preset.name;
+    }
+    QDir dir(keyboardProfileDir());
+    if (dir.exists()) {
+        const QStringList files =
+            dir.entryList(QStringList() << QStringLiteral("*.json"), QDir::Files, QDir::Name);
+        for (const QString &file : files) {
+            const QString name = file.left(file.size() - 5);
+            if (!names.contains(name)) {
+                names << name;
+            }
+        }
+    }
+    return names;
+}
+
+bool Daemon::applyKeyboardProfile(const QString &name, QString *error) {
+    if (!m_kbd.isConnected()) {
+        if (error) {
+            *error = QStringLiteral("SteelSeries KLC keyboard (1038:1122) is not connected");
+        }
+        return false;
+    }
+
+    if (const KeyboardPreset *preset = findKeyboardPreset(name)) {
+        QString kbdError;
+        if (!m_kbd.setMap(preset->keys, false, &kbdError)) {
+            if (error) {
+                *error = kbdError;
+            }
+            return false;
+        }
+        m_currentKeyboardProfile = name;
+        return true;
+    }
+
+    QString nameError;
+    if (!validateProfileName(name, &nameError)) {
+        if (error) {
+            *error = nameError;
+        }
+        return false;
+    }
+    const QString path = keyboardProfileDir() + QLatin1Char('/') + name + QStringLiteral(".json");
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) {
+            *error = QStringLiteral("keyboard profile not found: %1").arg(name);
+        }
+        return false;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        if (error) {
+            *error = QStringLiteral("invalid keyboard profile JSON: %1").arg(parseError.errorString());
+        }
+        return false;
+    }
+    const QJsonObject obj = doc.object();
+    const QJsonObject keysObj = obj.value(QStringLiteral("keys")).toObject();
+    QMap<QString, QColor> keys;
+    for (auto it = keysObj.begin(); it != keysObj.end(); ++it) {
+        const QColor color(it.value().toString());
+        if (!color.isValid()) {
+            if (error) {
+                *error = QStringLiteral("invalid color for key %1 in keyboard profile: %2")
+                             .arg(it.key(), it.value().toString());
+            }
+            return false;
+        }
+        keys.insert(it.key(), color);
+    }
+    if (keys.isEmpty()) {
+        if (error) {
+            *error = QStringLiteral("keyboard profile is empty: %1").arg(name);
+        }
+        return false;
+    }
+
+    QString kbdError;
+    if (obj.contains(QStringLiteral("brightness"))) {
+        const int brightness = qBound(0, obj.value(QStringLiteral("brightness")).toInt(m_kbd.brightness()), 100);
+        if (!m_kbd.setBrightness(brightness, &kbdError)) {
+            if (error) {
+                *error = kbdError;
+            }
+            return false;
+        }
+    }
+    if (!m_kbd.setMap(keys, false, &kbdError)) {
+        if (error) {
+            *error = kbdError;
+        }
+        return false;
+    }
+    m_currentKeyboardProfile = name;
+    return true;
+}
+
+QString Daemon::ListKeyboardProfiles() {
+    QJsonObject extra;
+    extra.insert(QStringLiteral("current"), m_currentKeyboardProfile);
+    extra.insert(QStringLiteral("profiles"), QJsonArray::fromStringList(keyboardProfileNames()));
+    return ok(extra);
+}
+
+QString Daemon::SaveKeyboardProfile(const QString &name) {
+    QString err;
+    if (!validateProfileName(name, &err)) {
+        return fail(err);
+    }
+    if (findKeyboardPreset(name)) {
+        return fail(QStringLiteral("cannot override built-in keyboard profile name: %1").arg(name));
+    }
+    if (!m_kbd.isConnected()) {
+        return fail(QStringLiteral("SteelSeries KLC keyboard (1038:1122) is not connected"));
+    }
+    const QMap<QString, QColor> map = m_kbd.currentMap();
+    if (map.isEmpty()) {
+        return fail(QStringLiteral("no keyboard colors are currently set; apply a color or map first"));
+    }
+    QDir dir(keyboardProfileDir());
+    if (!dir.exists() && !QDir().mkpath(keyboardProfileDir())) {
+        return fail(QStringLiteral("cannot create keyboard profile directory %1").arg(keyboardProfileDir()));
+    }
+
+    QJsonObject keysObj;
+    for (auto it = map.begin(); it != map.end(); ++it) {
+        keysObj.insert(it.key(), it.value().name(QColor::HexRgb));
+    }
+    QJsonObject obj;
+    obj.insert(QStringLiteral("version"), 1);
+    obj.insert(QStringLiteral("name"), name);
+    obj.insert(QStringLiteral("brightness"), m_kbd.brightness());
+    obj.insert(QStringLiteral("keys"), keysObj);
+
+    const QString path = dir.filePath(name + QStringLiteral(".json"));
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return fail(QStringLiteral("cannot write keyboard profile %1: %2").arg(path, file.errorString()));
+    }
+    file.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
+    file.close();
+    m_currentKeyboardProfile = name;
+
+    QJsonObject extra;
+    extra.insert(QStringLiteral("profile"), name);
+    return ok(extra);
+}
+
+QString Daemon::LoadKeyboardProfile(const QString &name) {
+    QString err;
+    if (!validateProfileName(name, &err)) {
+        return fail(err);
+    }
+    if (!applyKeyboardProfile(name, &err)) {
+        return fail(err);
+    }
+    QJsonObject extra;
+    extra.insert(QStringLiteral("profile"), name);
+    return ok(extra);
+}
+
+QString Daemon::DeleteKeyboardProfile(const QString &name) {
+    QString err;
+    if (!validateProfileName(name, &err)) {
+        return fail(err);
+    }
+    if (findKeyboardPreset(name)) {
+        return fail(QStringLiteral("cannot delete built-in keyboard profile: %1").arg(name));
+    }
+    const QString path = keyboardProfileDir() + QLatin1Char('/') + name + QStringLiteral(".json");
+    if (!QFile::exists(path)) {
+        return fail(QStringLiteral("keyboard profile not found: %1").arg(name));
+    }
+    if (!QFile::remove(path)) {
+        return fail(QStringLiteral("cannot remove keyboard profile %1").arg(name));
+    }
+    if (m_currentKeyboardProfile == name) {
+        m_currentKeyboardProfile = QStringLiteral("custom");
+    }
+    QJsonObject extra;
+    extra.insert(QStringLiteral("profile"), name);
+    return ok(extra);
+}
+
+QString Daemon::CycleKeyboardProfile(int delta) {
+    const QStringList names = keyboardProfileNames();
+    if (names.isEmpty()) {
+        return fail(QStringLiteral("no keyboard profiles available"));
+    }
+    const int step = delta >= 0 ? 1 : -1;
+    int index = names.indexOf(m_currentKeyboardProfile);
+    if (index < 0) {
+        index = step > 0 ? -1 : 0;
+    }
+    const int next = (index + step + names.size()) % names.size();
+    QString err;
+    if (!applyKeyboardProfile(names.at(next), &err)) {
+        return fail(err);
+    }
+    QJsonObject extra;
+    extra.insert(QStringLiteral("profile"), names.at(next));
+    return ok(extra);
+}
+
+bool Daemon::showGui(QString *error) {
+    QDir runUser(QStringLiteral("/run/user"));
+    const QStringList userDirs = runUser.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    QList<uid_t> uids;
+    for (const QString &dir : userDirs) {
+        bool okId = false;
+        const uid_t uid = static_cast<uid_t>(dir.toUInt(&okId));
+        if (okId && QFile::exists(QStringLiteral("/run/user/%1/bus").arg(uid))) {
+            uids << uid;
+        }
+    }
+
+    // First try the user's session bus (D-Bus activation starts msictl-gui if needed).
+    for (uid_t uid : uids) {
+        const QString busPath = QStringLiteral("/run/user/%1/bus").arg(uid);
+        const QString connName = QStringLiteral("msictl-user-bus-%1").arg(uid);
+        QDBusConnection bus =
+            QDBusConnection::connectToBus(QStringLiteral("unix:path=%1").arg(busPath), connName);
+        if (!bus.isConnected()) {
+            QDBusConnection::disconnectFromBus(connName);
+            continue;
+        }
+        const QDBusMessage message =
+            QDBusMessage::createMethodCall(QStringLiteral("org.msictl.Gui"),
+                                           QStringLiteral("/org/msictl/Gui"),
+                                           QStringLiteral("org.msictl.Gui"),
+                                           QStringLiteral("Show"));
+        const QDBusMessage reply = bus.call(message, QDBus::Block, 3000);
+        const bool succeeded = reply.type() != QDBusMessage::ErrorMessage;
+        QDBusConnection::disconnectFromBus(connName);
+        if (succeeded) {
+            return true;
+        }
+    }
+
+    // Fallback: start the GUI directly as the logged-in user with a Wayland environment.
+    QString guiPath = QCoreApplication::applicationDirPath() + QStringLiteral("/msictl-gui");
+    if (!QFileInfo::exists(guiPath) || !QFileInfo(guiPath).isExecutable()) {
+        guiPath = QStandardPaths::findExecutable(QStringLiteral("msictl-gui"));
+    }
+    QString runuser = QStandardPaths::findExecutable(QStringLiteral("runuser"));
+    if (runuser.isEmpty()) {
+        runuser = QStringLiteral("/usr/bin/runuser");
+    }
+    if (!guiPath.isEmpty() && QFileInfo::exists(runuser)) {
+        for (uid_t uid : uids) {
+            const struct passwd *pw = ::getpwuid(uid);
+            if (!pw || !pw->pw_name) {
+                continue;
+            }
+            const QString runtimeDir = QStringLiteral("/run/user/%1").arg(uid);
+            QString waylandDisplay;
+            QDir dir(runtimeDir);
+            const QFileInfoList entries =
+                dir.entryInfoList(QStringList() << QStringLiteral("wayland-*"),
+                                  QDir::Files | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+            for (const QFileInfo &entry : entries) {
+                if (entry.fileName().endsWith(QStringLiteral(".lock"))) {
+                    continue;
+                }
+                waylandDisplay = entry.fileName();
+                break;
+            }
+            QStringList envs;
+            envs << QStringLiteral("XDG_RUNTIME_DIR=%1").arg(runtimeDir);
+            envs << QStringLiteral("DBUS_SESSION_BUS_ADDRESS=unix:path=%1/bus").arg(runtimeDir);
+            if (!waylandDisplay.isEmpty()) {
+                envs << QStringLiteral("WAYLAND_DISPLAY=%1").arg(waylandDisplay);
+                envs << QStringLiteral("QT_QPA_PLATFORM=wayland");
+            } else {
+                envs << QStringLiteral("DISPLAY=:0");
+            }
+            QStringList args;
+            args << QStringLiteral("-u") << QString::fromLocal8Bit(pw->pw_name) << QStringLiteral("--")
+                 << QStringLiteral("env") << envs << guiPath;
+            qint64 pid = 0;
+            if (QProcess::startDetached(runuser, args, QString(), &pid)) {
+                return true;
+            }
+        }
+    }
+
+    if (error) {
+        *error = QStringLiteral("could not find an active graphical user session to launch msictl-gui");
+    }
+    return false;
+}
+
+QString Daemon::executeHotkey(const QString &key) {
+    const QString action = m_hotkeyActions.value(key, QStringLiteral("none"));
+    if (action == QStringLiteral("show_gui")) {
+        QString err;
+        if (!showGui(&err)) {
+            return fail(err);
+        }
+        QJsonObject extra;
+        extra.insert(QStringLiteral("action"), key);
+        extra.insert(QStringLiteral("configured"), action);
+        return ok(extra);
+    }
+    if (action == QStringLiteral("next_keyboard_profile") ||
+        action == QStringLiteral("prev_keyboard_profile")) {
+        const int delta = action == QStringLiteral("next_keyboard_profile") ? 1 : -1;
+        const QString result = CycleKeyboardProfile(delta);
+        QJsonObject extra = QJsonDocument::fromJson(result.toUtf8()).object();
+        if (!extra.value(QStringLiteral("ok")).toBool()) {
+            return result;
+        }
+        extra.remove(QStringLiteral("ok"));
+        extra.insert(QStringLiteral("action"), key);
+        extra.insert(QStringLiteral("configured"), action);
+        return ok(extra);
+    }
+    QJsonObject extra;
+    extra.insert(QStringLiteral("action"), key);
+    extra.insert(QStringLiteral("configured"), action);
+    return ok(extra);
+}
+
+QString Daemon::TriggerHotkey(const QString &action) {
+    QString normalized = action.trimmed().toLower();
+    normalized.replace(QLatin1Char('-'), QLatin1Char('_'));
+    QString key;
+    if (normalized == QStringLiteral("fn_f7")) {
+        key = QStringLiteral("fn_f7");
+    } else if (normalized == QStringLiteral("fn_home")) {
+        key = QStringLiteral("fn_home");
+    } else if (normalized == QStringLiteral("fn_pgup_pgdn") ||
+               normalized == QStringLiteral("fn_pgup") ||
+               normalized == QStringLiteral("fn_pgdn")) {
+        key = QStringLiteral("fn_pgup_pgdn");
+    } else {
+        return fail(QStringLiteral("unknown hotkey: %1 (expected fn_f7, fn_home or fn_pgup_pgdn)").arg(action));
+    }
+    return executeHotkey(key);
 }
 
 void Daemon::tick() {

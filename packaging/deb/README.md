@@ -13,7 +13,7 @@ dpkg-buildpackage -b -us -uc
 ```
 
 The resulting package is written to the parent directory as
-`msictl_0.1.0-1_amd64.deb`.
+`msictl_0.2.0-1_amd64.deb`.
 
 ## External msi-ec driver
 

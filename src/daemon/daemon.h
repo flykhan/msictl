@@ -4,9 +4,15 @@
 #include "core/keyboard.h"
 
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
+
+namespace msictl {
+class HotkeyListener;
+}
 
 class Daemon : public QObject {
     Q_OBJECT
@@ -35,6 +41,12 @@ public slots:
     QString SaveProfile(const QString &name);
     QString LoadProfile(const QString &name);
     QString DeleteProfile(const QString &name);
+    QString ListKeyboardProfiles();
+    QString SaveKeyboardProfile(const QString &name);
+    QString LoadKeyboardProfile(const QString &name);
+    QString DeleteKeyboardProfile(const QString &name);
+    QString CycleKeyboardProfile(int delta);
+    QString TriggerHotkey(const QString &action);
 
 private slots:
     void tick();
@@ -47,9 +59,15 @@ private:
     QString fail(const QString &message) const;
     bool validateProfileName(const QString &name, QString *error) const;
     QString profileDir() const;
+    QString keyboardProfileDir() const;
+    QStringList keyboardProfileNames() const;
+    bool applyKeyboardProfile(const QString &name, QString *error);
+    QString executeHotkey(const QString &key);
+    bool showGui(QString *error);
 
     msictl::FanController m_fan;
     msictl::KeyboardController m_kbd;
+    msictl::HotkeyListener *m_hotkeys = nullptr;
     QTimer m_timer;
 
     bool m_fanAvailable = false;
@@ -57,6 +75,8 @@ private:
     bool m_shutdownDone = false;
     msictl::FanStatus m_cachedStatus;
     bool m_statusCacheValid = false;
+    QString m_currentKeyboardProfile = QStringLiteral("custom");
+    QMap<QString, QString> m_hotkeyActions;
 
     int m_emergencyCpuTemp = 92;
     int m_emergencyGpuTemp = 87;

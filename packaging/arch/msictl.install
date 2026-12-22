@@ -17,6 +17,14 @@ post_install() {
       org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
   fi
 
+  # Refresh desktop/icon caches so the new msictl-gui icon and launcher show up.
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+  fi
+
   # The service is intentionally not enabled or started automatically.
   # Enable it manually with: systemctl enable --now msictl-daemon.service
 }

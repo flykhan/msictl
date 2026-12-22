@@ -1,17 +1,17 @@
 # Packaging msictl
 
-`msictl` 0.1.0 is packaged for Arch Linux, Ubuntu 24.04, Debian 13,
+`msictl` 0.2.0 is packaged for Arch Linux, Ubuntu 24.04, Debian 13,
 Fedora 43, and openSUSE Tumbleweed.  Binary packages are attached to the
-GitHub Release (`v0.1.0`); this directory contains the packaging metadata
+GitHub Release (`v0.2.0`); this directory contains the packaging metadata
 used to build them.
 
 | Distribution | Metadata | Binary package |
 |---|---|---|
-| Arch Linux | `packaging/arch/PKGBUILD`, `packaging/arch/msictl.install` | `msictl-0.1.0-1-x86_64.pkg.tar.zst` |
-| Ubuntu 24.04 | `debian/`, `packaging/deb/README.md` | `msictl_0.1.0-1_ubuntu24.04_amd64.deb` |
-| Debian 13 | `debian/`, `packaging/deb/README.md` | `msictl_0.1.0-1_debian13_amd64.deb` |
-| Fedora 43 | `packaging/rpm/msictl.spec`, `packaging/rpm/README.md` | `msictl-0.1.0-1.fc43.x86_64.rpm` |
-| openSUSE Tumbleweed | `packaging/suse/msictl.spec` | `msictl-0.1.0-0.x86_64.rpm` |
+| Arch Linux | `packaging/arch/PKGBUILD`, `packaging/arch/msictl.install` | `msictl-0.2.0-1-x86_64.pkg.tar.zst` |
+| Ubuntu 24.04 | `debian/`, `packaging/deb/README.md` | `msictl_0.2.0-1_ubuntu24.04_amd64.deb` |
+| Debian 13 | `debian/`, `packaging/deb/README.md` | `msictl_0.2.0-1_debian13_amd64.deb` |
+| Fedora 43 | `packaging/rpm/msictl.spec`, `packaging/rpm/README.md` | `msictl-0.2.0-1.fc43.x86_64.rpm` |
+| openSUSE Tumbleweed | `packaging/suse/msictl.spec` | `msictl-0.2.0-0.x86_64.rpm` |
 
 ## Companion `msi-ec-dkms` packages
 
@@ -38,11 +38,15 @@ All packages install:
 - `/usr/share/man/man8/msictl-daemon.8.gz`
 - `/usr/lib/systemd/system/msictl-daemon.service` (`ExecStart=/usr/bin/msictl-daemon`)
 - `/usr/share/dbus-1/system.d/org.msictl.Control.conf`
+- `/usr/share/dbus-1/services/org.msictl.Gui.service` (session D-Bus activation for `msictl-gui`)
+- `/usr/share/applications/msictl-gui.desktop` and hicolor icons
+  (`/usr/share/icons/hicolor/{16x16,...,512x512}/apps/msictl.png`, `scalable/apps/msictl.svg`)
 - `/usr/lib/udev/rules.d/99-msictl.rules`
 - `/usr/lib/modprobe.d/ec_sys.conf` (`options ec_sys write_support=1`)
 - `/usr/lib/modules-load.d/ec_sys.conf` (`ec_sys`)
 - `/etc/msictl/config.json` (conffile, preserved on upgrade)
 - `/etc/msictl/profiles/`
+- `/etc/msictl/keyboard-profiles/`
 
 After installing, enable the daemon:
 
@@ -70,7 +74,7 @@ Keyboard RGB control uses hidraw/hidapi and works without the driver.
 ## Rebuilding
 
 - Arch: run `makepkg` in `packaging/arch/` (the release source tarball
-  `msictl-0.1.0.tar.gz` must be in the same directory or downloadable from
+  `msictl-0.2.0.tar.gz` must be in the same directory or downloadable from
   the Release URL).
 - Ubuntu 24.04 / Debian 13: in a container with the build dependencies from
   `debian/control`, run `dpkg-buildpackage -b -us -uc` from the repository

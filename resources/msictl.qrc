@@ -1,0 +1,13 @@
+<RCC>
+  <qresource prefix="/">
+    <file>icons/msictl-16.png</file>
+    <file>icons/msictl-24.png</file>
+    <file>icons/msictl-32.png</file>
+    <file>icons/msictl-48.png</file>
+    <file>icons/msictl-64.png</file>
+    <file>icons/msictl-128.png</file>
+    <file>icons/msictl-256.png</file>
+    <file>icons/msictl-512.png</file>
+    <file>icons/msictl.svg</file>
+  </qresource>
+</RCC>

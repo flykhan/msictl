@@ -13,7 +13,7 @@
 # published by the Open Source Initiative.
 
 Name:           msictl
-Version:        0.1.0
+Version:        0.2.0
 Release:        0
 Summary:        Fan and keyboard RGB control tool for MSI GS65
 License:        MIT
@@ -90,6 +90,7 @@ install -Dm644 packaging/ec_sys-modules.conf %{buildroot}%{_prefix}/lib/modules-
 # Runtime configuration and profile directory.
 install -Dm644 packaging/config.json %{buildroot}%{_sysconfdir}/msictl/config.json
 install -d %{buildroot}%{_sysconfdir}/msictl/profiles
+install -d %{buildroot}%{_sysconfdir}/msictl/keyboard-profiles
 
 %post
 %systemd_post msictl-daemon.service
@@ -100,6 +101,12 @@ fi
 if command -v dbus-send >/dev/null 2>&1; then
     dbus-send --system --type=method_call --dest=org.freedesktop.DBus \
         / org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || true
 fi
 exit 0
 
@@ -130,13 +137,24 @@ exit 0
 %{_mandir}/man8/msictl-daemon.8*
 %{_unitdir}/msictl-daemon.service
 %{_datadir}/dbus-1/system.d/org.msictl.Control.conf
+%{_datadir}/dbus-1/services/org.msictl.Gui.service
+%{_datadir}/applications/msictl-gui.desktop
+%{_datadir}/icons/hicolor/scalable/apps/msictl.svg
+%{_datadir}/icons/hicolor/*/apps/msictl.png
 %{_udevrulesdir}/99-msictl.rules
 %{_prefix}/lib/modprobe.d/ec_sys.conf
 %{_prefix}/lib/modules-load.d/ec_sys.conf
 %dir %{_sysconfdir}/msictl
 %config(noreplace) %{_sysconfdir}/msictl/config.json
 %dir %{_sysconfdir}/msictl/profiles
+%dir %{_sysconfdir}/msictl/keyboard-profiles
 
 %changelog
+* Tue Dec 22 2026 flykhan <flykhan@users.noreply.github.com> - 0.2.0-0
+- Fn hotkey integration (Fn+F7 shows GUI, Fn+Home cycles keyboard profiles)
+- Built-in vendor-equivalent static keyboard presets, custom profile saving
+- Original logo, desktop entry, icons and session D-Bus activation
+- Bilingual Chinese/English man pages and CLI/GUI help
+
 * Tue Dec 22 2026 flykhan <flykhan@users.noreply.github.com> - 0.1.0-0
 - Initial openSUSE package for msictl 0.1.0

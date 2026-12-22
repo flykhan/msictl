@@ -5,7 +5,7 @@ Build the source tarball and RPM inside a Fedora container:
 ```sh
 mkdir -p /tmp/msictl-rpm/rpmbuild/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 git archive --format=tar.gz \
-  --prefix=msictl-0.1.0/ HEAD -o /tmp/msictl-rpm/rpmbuild/SOURCES/msictl-0.1.0.tar.gz
+  --prefix=msictl-0.2.0/ HEAD -o /tmp/msictl-rpm/rpmbuild/SOURCES/msictl-0.2.0.tar.gz
 cp packaging/rpm/msictl.spec /tmp/msictl-rpm/rpmbuild/SPECS/
 podman run --rm -v /tmp/msictl-rpm/rpmbuild:/rpmbuild:Z docker.io/library/fedora:43 \
   bash -c 'dnf install -y rpm-build cmake gcc-c++ pkgconf-pkg-config \
@@ -16,7 +16,7 @@ podman run --rm -v /tmp/msictl-rpm/rpmbuild:/rpmbuild:Z docker.io/library/fedora
 Install on Fedora:
 
 ```sh
-sudo dnf install ./msictl-0.1.0-1.fc43.x86_64.rpm
+sudo dnf install ./msictl-0.2.0-1.fc43.x86_64.rpm
 ```
 
 ## External msi-ec DKMS driver

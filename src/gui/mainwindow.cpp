@@ -17,6 +17,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
+#include <QFile>
 #include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -40,6 +41,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QWindow>
 
 namespace {
 
@@ -637,6 +639,24 @@ void MainWindow::setupTray()
 
 QIcon MainWindow::makeTrayIcon() const
 {
+    return applicationIcon();
+}
+
+QIcon MainWindow::applicationIcon()
+{
+    QIcon icon;
+    static const char *const kSizes[] = {"16", "24", "32", "48", "64", "128", "256", "512"};
+    for (const char *size : kSizes) {
+        const QString path = QStringLiteral(":/icons/msictl-%1.png").arg(QLatin1String(size));
+        if (QFile::exists(path)) {
+            icon.addFile(path);
+        }
+    }
+    if (!icon.isNull()) {
+        return icon;
+    }
+
+    // Fallback when the Qt resource is not compiled in.
     auto render = [](int size) {
         QPixmap pixmap(size, size);
         pixmap.fill(Qt::transparent);
@@ -655,7 +675,6 @@ QIcon MainWindow::makeTrayIcon() const
         return pixmap;
     };
 
-    QIcon icon;
     icon.addPixmap(render(22));
     icon.addPixmap(render(32));
     icon.addPixmap(render(64));
@@ -681,13 +700,20 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
 void MainWindow::showWindow()
 {
+    showFromHotkey();
+}
+
+void MainWindow::showFromHotkey()
+{
     if (isMinimized()) {
-        showNormal();
-    } else {
-        show();
+        setWindowState(windowState() & ~Qt::WindowMinimized);
     }
+    showNormal();
     raise();
     activateWindow();
+    if (QWindow *handle = windowHandle()) {
+        handle->requestActivate();
+    }
 }
 
 void MainWindow::quitApplication()
@@ -828,6 +854,7 @@ void MainWindow::setDaemonOnline(bool online, const QString &detail)
     }
     if (m_keyboardWidget) {
         m_keyboardWidget->setKeyboardStatus(false, -1, false);
+        m_keyboardWidget->setKeyboardProfile(QString());
     }
     updateTrayState(false);
 }
@@ -946,6 +973,7 @@ void MainWindow::updateKeyboardStatus(const QJsonObject &reply)
     bool known = false;
     bool connected = false;
     int brightness = -1;
+    QString profile;
 
     if (!kb.isEmpty()) {
         if (kb.contains(QStringLiteral("connected"))
@@ -956,6 +984,9 @@ void MainWindow::updateKeyboardStatus(const QJsonObject &reply)
         if (kb.contains(QStringLiteral("brightness")) || kb.contains(QStringLiteral("bright"))) {
             brightness = intField(kb, {"brightness", "bright"}, -1);
             known = true;
+        }
+        if (kb.contains(QStringLiteral("profile"))) {
+            profile = kb.value(QStringLiteral("profile")).toString();
         }
     } else {
         if (root.contains(QStringLiteral("keyboard_connected"))
@@ -973,8 +1004,15 @@ void MainWindow::updateKeyboardStatus(const QJsonObject &reply)
             known = true;
         }
     }
+    if (profile.isEmpty()
+        && (root.contains(QStringLiteral("keyboard_profile"))
+            || root.contains(QStringLiteral("kb_profile"))
+            || root.contains(QStringLiteral("keyboardProfile")))) {
+        profile = stringField(root, {"keyboard_profile", "kb_profile", "keyboardProfile"});
+    }
 
     m_keyboardWidget->setKeyboardStatus(connected, brightness, known);
+    m_keyboardWidget->setKeyboardProfile(profile);
 }
 
 void MainWindow::updateTrayState(bool coolerBoost)

@@ -1,3 +1,16 @@
+msictl (0.2.0-1) unstable; urgency=medium
+
+  * New upstream release 0.2.0.
+  * Add Fn hotkey integration: Fn+F7 shows/launches msictl-gui, Fn+Home cycles
+    keyboard lighting profiles, Fn+PgUp/PgDn keep hardware brightness control.
+  * Add built-in static SteelSeries presets and custom keyboard profile
+    save/load/delete/cycle support (CLI, GUI and D-Bus).
+  * Add application logo, hicolor icons, desktop entry and session D-Bus
+    activation service for single-instance msictl-gui.
+  * Provide bilingual (Chinese/English) man pages and CLI/GUI help.
+
+ -- flykhan <22644949+flykhan@users.noreply.github.com>  Tue, 22 Dec 2026 11:00:00 +0800
+
 msictl (0.1.0-1) unstable; urgency=medium
 
   * Initial Debian/Ubuntu packaging release.

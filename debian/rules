@@ -26,6 +26,7 @@ override_dh_auto_install:
 	install -Dm644 debian/ec_sys-modules.conf debian/msictl/usr/lib/modules-load.d/ec_sys.conf
 	install -Dm644 debian/config.json debian/msictl/etc/msictl/config.json
 	install -d debian/msictl/etc/msictl/profiles
+	install -d debian/msictl/etc/msictl/keyboard-profiles
 
 # The maintainer scripts below handle daemon-reload and service enable/start
 # conditionally, so debhelper should not add unconditional systemd snippets.

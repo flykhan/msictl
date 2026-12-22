@@ -2,5 +2,10 @@
   "emergency_cpu_temp": 92,
   "emergency_gpu_temp": 87,
   "restore_delta": 5,
-  "restore_on_exit": true
+  "restore_on_exit": true,
+  "hotkeys": {
+    "fn_f7": "show_gui",
+    "fn_home": "next_keyboard_profile",
+    "fn_pgup_pgdn": "none"
+  }
 }

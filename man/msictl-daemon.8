@@ -1,10 +1,34 @@
-.TH MSICTL-DAEMON 8 "2026-12-22" "msictl 0.1.0" "System Administration"
+.TH MSICTL-DAEMON 8 "2026-12-22" "msictl 0.2.0" "System Administration"
+.ad l
 .SH NAME
-msictl-daemon \- privileged MSI GS65 fan and keyboard RGB control daemon
+msictl-daemon \- MSI GS65 风扇与键盘 RGB 特权控制守护进程 / privileged MSI GS65 fan and keyboard RGB control daemon
 .SH SYNOPSIS
 .B msictl-daemon
 [\fB\-\-help\fR|\fB\-h\fR] [\fB\-\-help\-all\fR] [\fB\-\-version\fR|\fB\-v\fR]
 .SH DESCRIPTION
+中文：
+.B msictl-daemon
+是 root 系统服务，统一负责
+.BR msictl (1)
+与
+.BR msictl-gui (1)
+的全部硬件访问。它通过
+\fB/sys/kernel/debug/ec/ec0/io\fR 读写嵌入式控制器（EC，需要加载
+\fBec_sys\fR 并设置 \fBwrite_support=1\fR），并通过 \fBhidraw\fR 控制
+SteelSeries KLC 单键 RGB 键盘（USB \fB1038:1122\fR）。键盘只使用安全的
+\fB0x0e\fR 静态基础帧加 \fB0x09\fR 刷新协议，绝不发送有锁死风险的
+\fB0x0b\fR 动态效果包。
+.PP
+daemon 在系统总线上暴露 D-Bus 服务 \fBorg.msictl.Control\fR（对象路径
+\fB/org/msictl/Control\fR）。温度看门狗每秒检查 CPU/GPU 温度，超过阈值或
+高温下风扇停转时自动开启 Cooler Boost，温度回落 \fBrestore_delta\fR 度后
+恢复原状态；正常退出时默认把风扇模式恢复为 \fBauto\fR 并关闭 Cooler Boost。
+.PP
+daemon 还直接监听 AT 键盘输入设备（\fB/dev/input/event*\fR）的
+\fBEV_MSC\fR/\fBMSC_SCAN\fR 事件，处理 Fn 热键联动；它也会把
+\fBmsictl-gui\fR 通过会话 D-Bus 单实例服务 \fBorg.msictl.Gui\fR 呼出或启动。
+.PP
+English:
 .B msictl-daemon
 is a root system service that owns all hardware access for
 .BR msictl (1)
@@ -13,115 +37,392 @@ and
 It reads and writes the embedded controller (EC) through
 \fB/sys/kernel/debug/ec/ec0/io\fR (requiring \fBec_sys\fR loaded with
 \fBwrite_support=1\fR) and controls the SteelSeries KLC per-key RGB
-keyboard (USB \fB1038:1122\fR) through \fBhidraw\fR.
+keyboard (USB \fB1038:1122\fR) through \fBhidraw\fR.  The keyboard uses only
+the safe \fB0x0e\fR static base frames plus \fB0x09\fR refresh protocol;
+dynamic \fB0x0b\fR effect packets are never sent.
 .PP
 The daemon exposes the D-Bus service \fBorg.msictl.Control\fR on the
 system bus at object path \fB/org/msictl/Control\fR.  A temperature
 watchdog checks CPU and GPU temperatures once per second and enables
 Cooler Boost automatically when a threshold is exceeded or a fan is
-stalled at high temperature.  On clean shutdown it restores the fan mode
-to \fBauto\fR and turns Cooler Boost off unless disabled in the
-configuration.
+stalled at high temperature, restoring the previous state after the
+temperature falls by \fBrestore_delta\fR degrees.  On clean shutdown it
+restores the fan mode to \fBauto\fR and turns Cooler Boost off unless
+disabled in the configuration.
+.PP
+The daemon also listens directly on the AT keyboard input device
+(\fB/dev/input/event*\fR) for \fBEV_MSC\fR/\fBMSC_SCAN\fR events to handle
+Fn hotkey integration, and brings up or launches \fBmsictl-gui\fR through
+its single-instance session D-Bus service \fBorg.msictl.Gui\fR.
 .SH OPTIONS
 .TP
 .BR \-h ", " \-\-help
-Show command line help and exit.
+中文：显示命令行帮助并退出。 / English: Show command line help and exit.
 .TP
 .B \-\-help\-all
-Show Qt generic options as well.
+中文：同时显示 Qt 通用选项。 / English: Show Qt generic options as well.
 .TP
 .BR \-v ", " \-\-version
-Show the program version and exit.
+中文：显示程序版本并退出。 / English: Show the program version and exit.
+.SH HOTKEYS
+中文：
+daemon 在启动时查找设备名为 \fBAT Translated Set 2 keyboard\fR 的
+\fB/dev/input/event*\fR 节点，以非阻塞方式读取输入事件，只匹配
+\fBEV_MSC\fR 类型的 \fBMSC_SCAN\fR 事件。扫描码到逻辑键的映射固定为：
+.TP
+.B Fn+F7（扫描码 0x8a）
+默认动作 \fBshow_gui\fR。呼出已运行的 \fBmsictl-gui\fR，或在未运行时启动它，
+替代原厂 Dragon Center 键。
+.TP
+.B Fn+Home（扫描码 0x96）
+默认动作 \fBnext_keyboard_profile\fR。循环切换到下一套键盘配色配置。
+.TP
+.B Fn+PgUp / Fn+PgDn（两者均为扫描码 0x8e）
+默认动作 \fBnone\fR，保留键盘固件的硬件背光调节。Fn+PgUp 和 Fn+PgDn 发出
+同一个未映射扫描码，OS 无法区分方向，也无法读取当前硬件亮度档位，因此
+daemon 不做软件接管，只维持硬件行为。
+.PP
+重复的同一扫描码在 300 ms 内会去抖；未知扫描码（包括 Fn 键重复扫描码
+\fB0x75\fR）静默忽略，不会刷日志。若找不到键盘设备或无权限打开
+\fB/dev/input/event*\fR，daemon 仍可正常运行，只在日志中警告热键监听不可用。
+.PP
+\fBshow_gui\fR 的工作方式：先遍历 \fB/run/user/<uid>/bus\fR 已存在的用户会话
+总线，调用 \fBorg.msictl.Gui\fR（对象 \fB/org/msictl/Gui\fR）的
+\fBShow()\fR 方法；GUI 是单实例，未运行时通过会话 D-Bus 激活文件
+\fB/usr/share/dbus-1/services/org.msictl.Gui.service\fR 自动启动。若 D-Bus
+调用失败，则回退为用 \fBrunuser\fR 以登录用户身份启动 \fBmsictl-gui\fR，
+并设置 \fBXDG_RUNTIME_DIR\fR、\fBDBUS_SESSION_BUS_ADDRESS\fR 以及
+\fBWAYLAND_DISPLAY\fR/\fBDISPLAY\fR 环境。
+.PP
+热键动作可在 \fB/etc/msictl/config.json\fR 的 \fB"hotkeys"\fR 对象中覆盖：
+\fB"fn_f7"\fR、\fB"fn_home"\fR、\fB"fn_pgup_pgdn"\fR；可选值为
+\fBshow_gui\fR、\fBnext_keyboard_profile\fR、\fBprev_keyboard_profile\fR、
+\fBnone\fR（\fBhardware\fR 等同于 \fBnone\fR）。无效值会被忽略并保留默认值。
+.PP
+English:
+On startup the daemon locates \fB/dev/input/event*\fR nodes whose device name
+is \fBAT Translated Set 2 keyboard\fR, reads input events non-blocking, and
+matches only \fBMSC_SCAN\fR events of type \fBEV_MSC\fR.  The scancode mapping
+is fixed:
+.TP
+.B Fn+F7 (scancode 0x8a)
+Default action \fBshow_gui\fR: raise a running \fBmsictl-gui\fR or launch it
+if not running, replacing the factory Dragon Center key.
+.TP
+.B Fn+Home (scancode 0x96)
+Default action \fBnext_keyboard_profile\fR: cycle to the next keyboard colour
+profile.
+.TP
+.B Fn+PgUp / Fn+PgDn (both scancode 0x8e)
+Default action \fBnone\fR: keep the keyboard firmware's hardware backlight
+adjustment.  Fn+PgUp and Fn+PgDn emit the same unmapped scancode; the OS cannot
+distinguish the direction or read the current hardware brightness level, so
+the daemon does not take over in software and leaves hardware behaviour alone.
+.PP
+Repeated scancodes are debounced for 300 ms; unknown scancodes (including the
+Fn key repeat scancode \fB0x75\fR) are ignored silently so they do not spam
+the journal.  If no keyboard device is found or \fB/dev/input/event*\fR cannot
+be opened, the daemon keeps running and only logs a warning that the hotkey
+listener is unavailable.
+.PP
+\fBshow_gui\fR first walks the existing per-user session buses under
+\fB/run/user/<uid>/bus\fR and calls \fBShow()\fR on \fBorg.msictl.Gui\fR
+(object \fB/org/msictl/Gui\fR).  The GUI is single-instance; when it is not
+running, session D-Bus activation starts it via
+\fB/usr/share/dbus-1/services/org.msictl.Gui.service\fR.  If the D-Bus call
+fails, the daemon falls back to launching \fBmsictl-gui\fR as the logged-in
+user with \fBrunuser\fR, setting \fBXDG_RUNTIME_DIR\fR,
+\fBDBUS_SESSION_BUS_ADDRESS\fR and either \fBWAYLAND_DISPLAY\fR or
+\fBDISPLAY\fR.
+.PP
+Hotkey actions can be overridden in the \fB"hotkeys"\fR object of
+\fB/etc/msictl/config.json\fR with keys \fB"fn_f7"\fR, \fB"fn_home"\fR and
+\fB"fn_pgup_pgdn"\fR; accepted values are \fBshow_gui\fR,
+\fBnext_keyboard_profile\fR, \fBprev_keyboard_profile\fR and \fBnone\fR
+(\fBhardware\fR is treated as \fBnone\fR).  Invalid values are ignored and the
+defaults are kept.
 .SH CONFIGURATION
 .TP
 .I /etc/msictl/config.json
-JSON object with the following keys:
+中文：JSON 对象，可包含以下键：
+.br
+English: JSON object with the following keys:
 .RS
 .TP
 .B emergency_cpu_temp
-CPU emergency threshold in degrees Celsius (clamped to 70\-100,
+中文：CPU 紧急温度阈值，摄氏度（限制在 70–100，默认 92）。
+.br
+English: CPU emergency threshold in degrees Celsius (clamped to 70\-100,
 default 92).
 .TP
 .B emergency_gpu_temp
-GPU emergency threshold in degrees Celsius (clamped to 65\-95,
+中文：GPU 紧急温度阈值，摄氏度（限制在 65–95，默认 87）。
+.br
+English: GPU emergency threshold in degrees Celsius (clamped to 65\-95,
 default 87).
 .TP
 .B restore_delta
-Hysteresis in degrees Celsius before restoring the previous Cooler Boost
-state (default 5).
+中文：温度回落多少度后恢复原 Cooler Boost 状态（默认 5，限制在 1–20）。
+.br
+English: Hysteresis in degrees Celsius before restoring the previous Cooler
+Boost state (default 5, clamped to 1\-20).
 .TP
 .B restore_on_exit
-If true (default), restore \fBauto\fR mode and disable Cooler Boost when
-the daemon stops.
+中文：为 true（默认）时，daemon 停止时恢复 \fBauto\fR 模式并关闭 Cooler Boost。
+.br
+English: If true (default), restore \fBauto\fR mode and disable Cooler Boost
+when the daemon stops.
+.TP
+.B hotkeys
+中文：热键动作映射对象，键为 \fBfn_f7\fR、\fBfn_home\fR、\fBfn_pgup_pgdn\fR，
+值为 \fBshow_gui\fR、\fBnext_keyboard_profile\fR、\fBprev_keyboard_profile\fR
+或 \fBnone\fR（\fBhardware\fR 等同 \fBnone\fR）。默认：
+\fBfn_f7=show_gui\fR、\fBfn_home=next_keyboard_profile\fR、
+\fBfn_pgup_pgdn=none\fR。
+.br
+English: Hotkey action map with keys \fBfn_f7\fR, \fBfn_home\fR,
+\fBfn_pgup_pgdn\fR and values \fBshow_gui\fR, \fBnext_keyboard_profile\fR,
+\fBprev_keyboard_profile\fR or \fBnone\fR (\fBhardware\fR is treated as
+\fBnone\fR).  Defaults: \fBfn_f7=show_gui\fR,
+\fBfn_home=next_keyboard_profile\fR, \fBfn_pgup_pgdn=none\fR.
 .RE
 .TP
 .I /etc/msictl/profiles/*.json
-Profiles written by \fBmsictl profile save\fR.
+中文：\fBmsictl profile save\fR 写入的风扇/键盘综合配置档位。
+.br
+English: Combined fan/keyboard profiles written by \fBmsictl profile save\fR.
+.TP
+.I /etc/msictl/keyboard-profiles/<name>.json
+中文：自定义键盘配色配置，包含 \fBbrightness\fR 与 \fBkeys\fR（键名到
+\fB#RRGGBB\fR）。内置静态预设
+（\fBdefault\fR、\fBaqua\fR、\fBchakra\fR、\fBdisco\fR、\fBfreeway\fR、
+\fBdrain\fR、\fBplain\fR、\fBrainbow-split\fR、\fBroulette\fR，以
+\fBsrc/core/keyboard_presets.cpp\fR 为准）不能被覆盖或删除。
+.br
+English: Custom keyboard colour profiles containing \fBbrightness\fR and
+\fBkeys\fR (key name to \fB#RRGGBB\fR).  Built-in static presets
+(\fBdefault\fR, \fBaqua\fR, \fBchakra\fR, \fBdisco\fR, \fBfreeway\fR,
+\fBdrain\fR, \fBplain\fR, \fBrainbow-split\fR, \fBroulette\fR; see
+\fBsrc/core/keyboard_presets.cpp\fR for the authoritative list) cannot be
+overridden or deleted.
 .SH D-BUS INTERFACE
-All methods return a JSON string containing \fB{"ok":true,...}\fR or
-\fB{"ok":false,"error":"..."}\fR.
+中文：
+系统总线服务名为 \fBorg.msictl.Control\fR，对象路径
+\fB/org/msictl/Control\fR，接口 \fBorg.msictl.Control\fR。所有方法都返回
+JSON 字符串，成功为 \fB{"ok":true,...}\fR，失败为
+\fB{"ok":false,"error":"..."}\fR。配置档位名称只允许字母、数字、下划线和
+连字符（1–64 个字符）。
+.PP
+English:
+The system bus service is \fBorg.msictl.Control\fR, object path
+\fB/org/msictl/Control\fR, interface \fBorg.msictl.Control\fR.  All methods
+return a JSON string containing \fB{"ok":true,...}\fR or
+\fB{"ok":false,"error":"..."}\fR.  Profile names may contain letters, digits,
+underscores and hyphens (1\-64 characters).
 .TP
 .B Status()
-Return cached status (firmware, temperatures, fan speeds, modes, curves,
-keyboard state, safety configuration).
+中文：返回缓存状态（固件、温度、风扇转速、模式、曲线、键盘状态、安全配置）。
+\fBkeyboard\fR 对象包含 \fBprofile\fR 字段，表示当前键盘配色配置名
+（\fBcustom\fR 表示未保存的自定义颜色）。
+.br
+English: Return cached status (firmware, temperatures, fan speeds, modes,
+curves, keyboard state, safety configuration).  The \fBkeyboard\fR object
+includes a \fBprofile\fR field with the active keyboard profile name
+(\fBcustom\fR when colours have not been saved as a profile).
 .TP
 .B GetFanCurve()
-Read CPU and GPU curves from the EC.
+中文：从 EC 读取 CPU 和 GPU 曲线。
+.br
+English: Read CPU and GPU curves from the EC.
 .TP
 .BI SetFanCurve( cpuJson ", " gpuJson ", " applyAdvanced )
-Validate and write both fan curves; optionally switch to \fBadvanced\fR.
+中文：校验并写入两条风扇曲线，可选切换到 \fBadvanced\fR。
+.br
+English: Validate and write both fan curves; optionally switch to \fBadvanced\fR.
 .TP
 .BI SetFanMode( mode )
-Set \fBauto\fR, \fBsilent\fR or \fBadvanced\fR.
+中文：设置 \fBauto\fR、\fBsilent\fR 或 \fBadvanced\fR。
+.br
+English: Set \fBauto\fR, \fBsilent\fR or \fBadvanced\fR.
 .TP
 .BI SetCoolerBoost( on )
-Enable or disable Cooler Boost.
+中文：开启或关闭 Cooler Boost。
+.br
+English: Enable or disable Cooler Boost.
 .TP
 .BI SetShiftMode( mode )
-Set \fBeco\fR, \fBcomfort\fR, \fBsport\fR or \fBturbo\fR.
+中文：设置 \fBeco\fR、\fBcomfort\fR、\fBsport\fR 或 \fBturbo\fR。
+.br
+English: Set \fBeco\fR, \fBcomfort\fR, \fBsport\fR or \fBturbo\fR.
 .TP
 .BI SetFanSpeedPercent( percent )
-Apply a flat fan curve and switch to \fBadvanced\fR.
+中文：应用水平风扇曲线并切换到 \fBadvanced\fR。
+.br
+English: Apply a flat fan curve and switch to \fBadvanced\fR.
 .TP
 .BI SetKeyboardAll( color )
-Set all keys to \fB#RRGGBB\fR.
+中文：把全部按键设为 \fB#RRGGBB\fR，当前配置变为 \fBcustom\fR。
+.br
+English: Set all keys to \fB#RRGGBB\fR; the active profile becomes \fBcustom\fR.
 .TP
 .BI SetKeyboardMap( json ", " merge )
-Set individual keys from a JSON key-to-colour object.
+中文：从键名到颜色的 JSON 对象设置单键颜色；\fImerge\fR 为 true 时合并。
+.br
+English: Set individual keys from a JSON key-to-colour object; merge when
+\fImerge\fR is true.
 .TP
 .BI SetKeyboardBrightness( percent )
-Set keyboard brightness 0\-100.
+中文：设置键盘亮度 0–100。
+.br
+English: Set keyboard brightness 0\-100.
 .TP
 .B KeyboardOff()
-Turn the keyboard backlight off.
+中文：关闭键盘背光。
+.br
+English: Turn the keyboard backlight off.
 .TP
 .B ListProfiles() ", " SaveProfile( name ) ", " LoadProfile( name ) ", " DeleteProfile( name )
-Manage saved profiles.
+中文：管理综合配置档位（风扇/键盘）。
+.br
+English: Manage saved combined configuration profiles.
+.TP
+.B ListKeyboardProfiles()
+中文：返回 \fBcurrent\fR 当前配置名与 \fBprofiles\fR 数组（内置预设在前，
+自定义配置按名称排序在后）。
+.br
+English: Return \fBcurrent\fR (active profile name) and \fBprofiles\fR array
+(built-in presets first, custom profiles sorted by name afterwards).
+.TP
+.BI SaveKeyboardProfile( name )
+中文：把当前键盘亮度与键颜色保存到
+\fB/etc/msictl/keyboard-profiles/<name>.json\fR，并设为当前配置；不能覆盖
+内置预设名，要求当前有已设置的颜色。
+.br
+English: Save current keyboard brightness and key colours to
+\fB/etc/msictl/keyboard-profiles/<name>.json\fR and mark it active; built-in
+preset names cannot be overridden and at least one key colour must be set.
+.TP
+.BI LoadKeyboardProfile( name )
+中文：加载内置预设或自定义键盘配置并应用亮度与颜色。
+.br
+English: Load a built-in preset or custom keyboard profile and apply its
+brightness and colours.
+.TP
+.BI DeleteKeyboardProfile( name )
+中文：删除自定义键盘配置；内置预设不能删除。若删除的是当前配置，当前配置变为
+\fBcustom\fR。
+.br
+English: Delete a custom keyboard profile; built-in presets cannot be deleted.
+If the active profile is deleted, the active profile becomes \fBcustom\fR.
+.TP
+.BI CycleKeyboardProfile( delta )
+中文：按 \fIdelta\fR（正数下一个，负数上一个）循环切换键盘配置，返回切换后的
+\fBprofile\fR。
+.br
+English: Cycle keyboard profiles by \fIdelta\fR (positive next, negative
+previous) and return the new \fBprofile\fR.
+.TP
+.BI TriggerHotkey( action )
+中文：手动触发热键动作。\fIaction\fR 接受 \fBfn_f7\fR、\fBfn_home\fR、
+\fBfn_pgup_pgdn\fR（也接受连字符形式和 \fBfn_pgup\fR/\fBfn_pgdn\fR），
+按配置执行并返回 \fBaction\fR 与 \fBconfigured\fR。
+.br
+English: Manually trigger a hotkey action.  \fIaction\fR accepts \fBfn_f7\fR,
+\fBfn_home\fR, \fBfn_pgup_pgdn\fR (hyphenated forms and
+\fBfn_pgup\fR/\fBfn_pgdn\fR are also accepted); performs the configured action
+and returns \fBaction\fR and \fBconfigured\fR.
+.SH SESSION D-BUS (msictl-gui)
+中文：
+.B msictl-gui
+在会话 D-Bus 上以单实例运行：服务名 \fBorg.msictl.Gui\fR，对象路径
+\fB/org/msictl/Gui\fR，方法 \fBShow()\fR 显示、还原并激活已有窗口。第二个实例
+启动时会调用该 \fBShow()\fR 后退出。未运行时，root daemon 通过
+\fB/run/user/<uid>/bus\fR 触发会话 D-Bus 激活，服务文件位于
+\fB/usr/share/dbus-1/services/org.msictl.Gui.service\fR，启动
+\fB/usr/bin/msictl-gui\fR（或安装前缀下的 msictl-gui）。
+.PP
+English:
+.B msictl-gui
+runs as a single instance on the session D-Bus: service name
+\fBorg.msictl.Gui\fR, object path \fB/org/msictl/Gui\fR, method \fBShow()\fR
+to show, unminimize and activate the existing window.  A second instance
+calls \fBShow()\fR and exits.  When it is not running, the root daemon triggers
+session D-Bus activation through \fB/run/user/<uid>/bus\fR using
+\fB/usr/share/dbus-1/services/org.msictl.Gui.service\fR, which launches
+\fBmsictl-gui\fR from the installed bindir.
 .SH SIGNALS
 .TP
 .B SIGTERM, SIGINT
-Perform a clean shutdown: stop the watchdog, restore \fBauto\fR fan mode
-and Cooler Boost off (if \fBrestore_on_exit\fR is enabled), and release
-the D-Bus name.
+中文：执行干净退出：停止看门狗和热键监听，恢复 \fBauto\fR 风扇模式并关闭
+Cooler Boost（若启用 \fBrestore_on_exit\fR），释放 D-Bus 名称。
+.br
+English: Perform a clean shutdown: stop the watchdog and hotkey listener,
+restore \fBauto\fR fan mode and Cooler Boost off (if \fBrestore_on_exit\fR is
+enabled), and release the D-Bus name.
 .SH FILES
 .TP
 .I /etc/systemd/system/msictl-daemon.service
-Systemd unit installed by \fBpackaging/install.sh\fR.
+中文：systemd 服务单元，由安装脚本或发行版软件包安装。
+.br
+English: Systemd unit installed by the install script or distribution package.
 .TP
 .I /etc/dbus-1/system.d/org.msictl.Control.conf
-D-Bus policy allowing the \fBwheel\fR group to call the service.
+中文：允许 \fBwheel\fR 组调用系统 D-Bus 服务的策略。
+.br
+English: D-Bus policy allowing the \fBwheel\fR group to call the service.
+.TP
+.I /etc/msictl/config.json
+中文：安全阈值、退出恢复策略与热键映射。
+.br
+English: Safety thresholds, exit-restore policy and hotkey mapping.
+.TP
+.I /etc/msictl/profiles/*.json
+中文：综合配置档位。 / English: Saved combined configuration profiles.
+.TP
+.I /etc/msictl/keyboard-profiles/<name>.json
+中文：自定义键盘配色配置。
+.br
+English: Custom keyboard colour profiles.
 .TP
 .I /etc/modprobe.d/ec_sys.conf
-Sets \fBoptions ec_sys write_support=1\fR.
+中文：设置 \fBoptions ec_sys write_support=1\fR。
+.br
+English: Sets \fBoptions ec_sys write_support=1\fR.
 .TP
 .I /etc/modules-load.d/ec_sys.conf
-Loads \fBec_sys\fR at boot.
+中文：开机加载 \fBec_sys\fR。 / English: Loads \fBec_sys\fR at boot.
+.TP
+.I /usr/share/dbus-1/services/org.msictl.Gui.service
+中文：会话 D-Bus 激活文件，用于按需启动 \fBmsictl-gui\fR。
+.br
+English: Session D-Bus activation file used to launch \fBmsictl-gui\fR on demand.
+.TP
+.I /usr/share/applications/msictl-gui.desktop
+中文：桌面入口，图标名 \fBmsictl\fR。
+.br
+English: Desktop entry with icon name \fBmsictl\fR.
+.TP
+.I /usr/share/icons/hicolor/.../apps/msictl.*
+中文：多尺寸应用图标（SVG 及 16–512 PNG）。
+.br
+English: Application icons in multiple sizes (SVG and 16\-512 PNG).
 .SH SECURITY
+中文：
+daemon 必须以 root 运行，因为写 EC 和原始 HID 访问需要特权。普通用户只能通过
+D-Bus 接口通信，安装的 D-Bus 策略仅授权 \fBwheel\fR 组。服务只适配 MSI GS65
+EC 布局，写入前会校验所有风扇曲线和配置名，并拒绝覆盖/删除内置键盘预设。
+热键监听以只读方式打开 AT 键盘输入设备；若权限不足只会记录警告，不影响其他
+功能。
+.PP
+English:
 The daemon must run as root because EC writes and raw HID access require
 privileges.  Unprivileged users communicate only through the D-Bus
 interface; the installed D-Bus policy grants access to the \fBwheel\fR
 group.  The service is restricted to the MSI GS65 EC layout and validates
-all fan curves before writing them.
+all fan curves and profile names before writing, rejecting attempts to
+override or delete built-in keyboard presets.  The hotkey listener opens the AT
+keyboard input device read-only; if permissions are insufficient it only logs a
+warning and leaves other features working.
 .SH SEE ALSO
 .BR msictl (1),
 .BR msictl-gui (1),

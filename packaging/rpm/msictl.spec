@@ -1,5 +1,5 @@
 Name:           msictl
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Fan and keyboard RGB control for MSI GS65 (MS-16Q2)
 License:        MIT
@@ -69,6 +69,7 @@ install -Dpm0644 packaging/ec_sys-modules.conf \
 install -Dpm0644 packaging/config.json \
     %{buildroot}%{_sysconfdir}/msictl/config.json
 install -d %{buildroot}%{_sysconfdir}/msictl/profiles
+install -d %{buildroot}%{_sysconfdir}/msictl/keyboard-profiles
 
 %post
 %systemd_post msictl-daemon.service
@@ -80,6 +81,12 @@ if [ -x /usr/bin/udevadm ]; then
 fi
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl try-reload-or-restart dbus.service >/dev/null 2>&1 || :
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :
 fi
 
 %preun
@@ -103,14 +110,25 @@ fi
 %{_mandir}/man8/msictl-daemon.8*
 %{_unitdir}/msictl-daemon.service
 %{_datadir}/dbus-1/system.d/org.msictl.Control.conf
+%{_datadir}/dbus-1/services/org.msictl.Gui.service
+%{_datadir}/applications/msictl-gui.desktop
+%{_datadir}/icons/hicolor/scalable/apps/msictl.svg
+%{_datadir}/icons/hicolor/*/apps/msictl.png
 %{_udevrulesdir}/99-msictl.rules
 %{_prefix}/lib/modprobe.d/ec_sys.conf
 %{_prefix}/lib/modules-load.d/ec_sys.conf
 %config(noreplace) %{_sysconfdir}/msictl/config.json
 %dir %{_sysconfdir}/msictl/profiles
+%dir %{_sysconfdir}/msictl/keyboard-profiles
 %license LICENSE
 %doc README.md
 
 %changelog
+* Tue Dec 22 2026 flykhan <flykhan@users.noreply.github.com> - 0.2.0-1
+- Fn hotkey integration (Fn+F7 shows GUI, Fn+Home cycles keyboard profiles)
+- Built-in vendor-equivalent static keyboard presets, custom profile saving
+- Original logo, desktop entry, icons and session D-Bus activation
+- Bilingual Chinese/English man pages and CLI/GUI help
+
 * Tue Dec 22 2026 flykhan <flykhan@users.noreply.github.com> - 0.1.0-1
 - Initial RPM package for msictl 0.1.0

@@ -5,10 +5,13 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPair>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStringList>
@@ -25,6 +28,23 @@ QString colorHex(const QColor &color)
 QString contrastText(const QColor &color)
 {
     return color.lightness() < 128 ? QStringLiteral("#ffffff") : QStringLiteral("#000000");
+}
+
+QString profileDisplayName(const QString &profile)
+{
+    if (profile.isEmpty()) {
+        return QStringLiteral("—");
+    }
+    if (profile == QStringLiteral("custom")) {
+        return QStringLiteral("自定义");
+    }
+    return profile;
+}
+
+bool isValidProfileName(const QString &name)
+{
+    static const QRegularExpression re(QStringLiteral("^[A-Za-z0-9_-]+$"));
+    return !name.isEmpty() && re.match(name).hasMatch();
 }
 
 QStringList keyNames()
@@ -107,14 +127,40 @@ void KeyboardWidget::buildUi()
     statusLayout->addWidget(new QLabel(QStringLiteral("当前亮度："), statusGroup), 0, 2);
     m_brightnessLabel = new QLabel(QStringLiteral("—"), statusGroup);
     statusLayout->addWidget(m_brightnessLabel, 0, 3);
+    statusLayout->addWidget(new QLabel(QStringLiteral("当前配置："), statusGroup), 1, 0);
+    m_profileLabel = new QLabel(QStringLiteral("—"), statusGroup);
+    statusLayout->addWidget(m_profileLabel, 1, 1, 1, 3);
     auto *deviceNote = new QLabel(
         QStringLiteral("SteelSeries KLC 每键 RGB（USB 1038:1122），仅使用安全静态色。"), statusGroup);
     deviceNote->setWordWrap(true);
     deviceNote->setStyleSheet(QStringLiteral("color: gray;"));
-    statusLayout->addWidget(deviceNote, 1, 0, 1, 4);
+    statusLayout->addWidget(deviceNote, 2, 0, 1, 4);
     statusLayout->setColumnStretch(1, 1);
     statusLayout->setColumnStretch(3, 1);
     root->addWidget(statusGroup);
+
+    // ---- Keyboard profiles ----
+    auto *profileGroup = new QGroupBox(QStringLiteral("键盘配置"), this);
+    auto *profileLayout = new QHBoxLayout(profileGroup);
+    profileLayout->setSpacing(8);
+    auto *prevBtn = new QPushButton(QStringLiteral("上一个配置"), profileGroup);
+    auto *nextBtn = new QPushButton(QStringLiteral("下一个配置"), profileGroup);
+    auto *saveBtn = new QPushButton(QStringLiteral("保存配置…"), profileGroup);
+    auto *deleteBtn = new QPushButton(QStringLiteral("删除配置"), profileGroup);
+    prevBtn->setToolTip(QStringLiteral("切换到上一个已保存的键盘配置"));
+    nextBtn->setToolTip(QStringLiteral("切换到下一个已保存的键盘配置"));
+    saveBtn->setToolTip(QStringLiteral("把当前键盘状态保存为命名配置"));
+    deleteBtn->setToolTip(QStringLiteral("删除一个已保存的键盘配置"));
+    profileLayout->addWidget(prevBtn);
+    profileLayout->addWidget(nextBtn);
+    profileLayout->addWidget(saveBtn);
+    profileLayout->addWidget(deleteBtn);
+    profileLayout->addStretch();
+    connect(prevBtn, &QPushButton::clicked, this, [this]() { cycleProfile(-1); });
+    connect(nextBtn, &QPushButton::clicked, this, [this]() { cycleProfile(1); });
+    connect(saveBtn, &QPushButton::clicked, this, &KeyboardWidget::saveProfile);
+    connect(deleteBtn, &QPushButton::clicked, this, &KeyboardWidget::deleteProfile);
+    root->addWidget(profileGroup);
 
     // ---- Whole-keyboard color ----
     auto *allGroup = new QGroupBox(QStringLiteral("整键盘颜色"), this);
@@ -232,11 +278,20 @@ void KeyboardWidget::buildUi()
 void KeyboardWidget::perform(const QString &method, const QList<QVariant> &args,
                              const QString &successMessage)
 {
+    performWithMessage(method, args,
+                       [successMessage](const QJsonObject &) { return successMessage; });
+}
+
+void KeyboardWidget::performWithMessage(
+    const QString &method, const QList<QVariant> &args,
+    std::function<QString(const QJsonObject &)> successMessage)
+{
     if (!m_caller) {
         emit actionFailed(QStringLiteral("键盘操作失败"), QStringLiteral("未连接 daemon"));
         return;
     }
-    m_caller(method, args, [this, successMessage](const QJsonObject &reply) {
+    m_caller(method, args,
+             [this, successMessage = std::move(successMessage)](const QJsonObject &reply) {
         if (!reply.value(QStringLiteral("ok")).toBool(false)) {
             QString error = reply.value(QStringLiteral("error")).toString();
             if (error.isEmpty()) {
@@ -244,7 +299,7 @@ void KeyboardWidget::perform(const QString &method, const QList<QVariant> &args,
             }
             emit actionFailed(QStringLiteral("键盘操作失败"), error);
         } else {
-            emit actionSucceeded(successMessage);
+            emit actionSucceeded(successMessage ? successMessage(reply) : QString());
             emit refreshRequested();
         }
     });
@@ -274,6 +329,15 @@ void KeyboardWidget::setKeyboardStatus(bool connected, int brightness, bool know
     } else {
         m_brightnessLabel->setText(QStringLiteral("—"));
     }
+}
+
+void KeyboardWidget::setKeyboardProfile(const QString &profile)
+{
+    m_currentProfile = profile.trimmed();
+    m_profileLabel->setText(profileDisplayName(m_currentProfile));
+    m_profileLabel->setToolTip(m_currentProfile.isEmpty()
+                                   ? QString()
+                                   : QStringLiteral("daemon 当前键盘配置：%1").arg(m_currentProfile));
 }
 
 void KeyboardWidget::setColor(const QColor &color)
@@ -355,4 +419,69 @@ void KeyboardWidget::applySingleKey()
     const QString json = QString::fromUtf8(QJsonDocument(map).toJson(QJsonDocument::Compact));
     perform(QStringLiteral("SetKeyboardMap"), {QVariant(json), QVariant(true)},
             QStringLiteral("已设置按键 %1 为 %2").arg(key, color));
+}
+
+void KeyboardWidget::cycleProfile(int delta)
+{
+    performWithMessage(
+        QStringLiteral("CycleKeyboardProfile"), {QVariant(delta)},
+        [delta](const QJsonObject &reply) {
+            const QString profile = reply.value(QStringLiteral("profile")).toString();
+            if (profile.isEmpty()) {
+                return delta < 0 ? QStringLiteral("已切换到上一个键盘配置")
+                                 : QStringLiteral("已切换到下一个键盘配置");
+            }
+            return QStringLiteral("已切换键盘配置：%1").arg(profileDisplayName(profile));
+        });
+}
+
+void KeyboardWidget::saveProfile()
+{
+    bool ok = false;
+    const QString input = QInputDialog::getText(
+        this, QStringLiteral("保存键盘配置"),
+        QStringLiteral("配置名称（允许字母、数字、_ 和 -）："), QLineEdit::Normal,
+        m_currentProfile == QStringLiteral("custom") ? QString() : m_currentProfile, &ok);
+    if (!ok) {
+        return;
+    }
+    const QString name = input.trimmed();
+    if (name.isEmpty()) {
+        emit actionFailed(QStringLiteral("保存键盘配置失败"), QStringLiteral("配置名称不能为空"));
+        return;
+    }
+    if (!isValidProfileName(name)) {
+        emit actionFailed(QStringLiteral("保存键盘配置失败"),
+                          QStringLiteral("配置名称只能包含字母、数字、下划线和连字符"));
+        return;
+    }
+    perform(QStringLiteral("SaveKeyboardProfile"), {QVariant(name)},
+            QStringLiteral("已保存键盘配置：%1").arg(name));
+}
+
+void KeyboardWidget::deleteProfile()
+{
+    bool ok = false;
+    const QString initial =
+        (m_currentProfile.isEmpty() || m_currentProfile == QStringLiteral("custom"))
+            ? QString()
+            : m_currentProfile;
+    const QString input = QInputDialog::getText(
+        this, QStringLiteral("删除键盘配置"), QStringLiteral("要删除的配置名称："),
+        QLineEdit::Normal, initial, &ok);
+    if (!ok) {
+        return;
+    }
+    const QString name = input.trimmed();
+    if (name.isEmpty()) {
+        emit actionFailed(QStringLiteral("删除键盘配置失败"), QStringLiteral("配置名称不能为空"));
+        return;
+    }
+    if (!isValidProfileName(name)) {
+        emit actionFailed(QStringLiteral("删除键盘配置失败"),
+                          QStringLiteral("配置名称只能包含字母、数字、下划线和连字符"));
+        return;
+    }
+    perform(QStringLiteral("DeleteKeyboardProfile"), {QVariant(name)},
+            QStringLiteral("已删除键盘配置：%1").arg(name));
 }

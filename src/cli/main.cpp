@@ -24,7 +24,7 @@
 #include <optional>
 
 #ifndef MSICTL_VERSION
-#define MSICTL_VERSION "0.1.0"
+#define MSICTL_VERSION "0.2.0"
 #endif
 
 namespace {
@@ -59,6 +59,84 @@ void writeErr(const QString &s)
 QString usageText()
 {
     return QStringLiteral(
+        "用法: msictl [--json|-j] <command> [options]\n"
+        "\n"
+        "全局选项:\n"
+        "  -j, --json          输出紧凑 JSON\n"
+        "  -h, --help          显示帮助\n"
+        "      help            --help 的别名\n"
+        "      --version       显示版本\n"
+        "\n"
+        "命令:\n"
+        "  status                       显示系统状态（固件、温度、转速、模式、曲线、键盘、安全阈值）\n"
+        "  monitor [--interval N]       每 N 秒轮询状态（默认 1 秒），人读或 JSON 输出\n"
+        "  fan mode <auto|silent|advanced>      设置风扇模式\n"
+        "  fan boost <on|off>           打开或关闭 Cooler Boost\n"
+        "  fan curve get                读取 CPU/GPU 风扇曲线\n"
+        "  fan curve set --cpu \"t1,t2,t3,t4,t5,t6;s1,s2,s3,s4,s5,s6,s7\"\n"
+        "                --gpu \"...\" [--no-apply]    设置 CPU/GPU 风扇曲线\n"
+        "  fan curve apply <silent|balanced|performance|max>    应用预设风扇曲线\n"
+        "  fan speed <percent>          设置风扇转速百分比\n"
+        "  shift <eco|comfort|sport|turbo>      设置性能模式\n"
+        "  kbd color <#rrggbb|off>      设置键盘整体颜色\n"
+        "  kbd brightness <0-100>       设置键盘亮度\n"
+        "  kbd off                      关闭键盘灯\n"
+        "  kbd apply <file.json>        从 JSON 文件应用键盘配置\n"
+        "  kbd map \"A=#ff0000,W=#00ff00\"    按键颜色映射（合并到当前配置）\n"
+        "  kbd profile list             列出键盘配色配置及当前配置\n"
+        "  kbd profile save <name>      保存当前键盘配色配置\n"
+        "  kbd profile load <name>      加载键盘配色配置\n"
+        "  kbd profile delete <name>    删除键盘配色配置\n"
+        "  kbd profile next             切换到下一个键盘配色配置\n"
+        "  kbd profile prev             切换到上一个键盘配色配置\n"
+        "  hotkey <fn-f7|fn-home|fn-pgup-pgdn>      触发热键（支持 fn_f7 等别名）\n"
+        "  profile list                 列出配置档案\n"
+        "  profile save <name>          保存配置档案\n"
+        "  profile load <name>          加载配置档案\n"
+        "  profile delete <name>        删除配置档案\n"
+        "\n"
+        "示例:\n"
+        "  msictl status\n"
+        "  msictl --json status\n"
+        "  msictl monitor --interval 2\n"
+        "  msictl fan mode auto\n"
+        "  msictl fan boost on\n"
+        "  msictl fan curve get\n"
+        "  msictl fan curve set --cpu \"55,64,70,76,82,88;45,50,60,75,75,75,75\" \\\n"
+        "                       --gpu \"55,64,70,76,82,88;45,50,60,75,75,75,75\"\n"
+        "  msictl fan curve set --cpu \"...\" --gpu \"...\" --no-apply\n"
+        "  msictl fan curve apply balanced\n"
+        "  msictl fan speed 60\n"
+        "  msictl shift turbo\n"
+        "  msictl kbd color \"#ff0000\"\n"
+        "  msictl kbd color off\n"
+        "  msictl kbd brightness 50\n"
+        "  msictl kbd off\n"
+        "  msictl kbd apply colors.json\n"
+        "  msictl kbd map \"A=#ff0000,W=#00ff00\"\n"
+        "  msictl kbd profile list\n"
+        "  msictl kbd profile save aqua\n"
+        "  msictl kbd profile load aqua\n"
+        "  msictl kbd profile delete aqua\n"
+        "  msictl kbd profile next\n"
+        "  msictl kbd profile prev\n"
+        "  msictl hotkey fn-f7\n"
+        "  msictl hotkey fn-home\n"
+        "  msictl hotkey fn-pgup-pgdn\n"
+        "  msictl profile list\n"
+        "  msictl profile save gaming\n"
+        "  msictl profile load gaming\n"
+        "  msictl profile delete gaming\n"
+        "\n"
+        "退出状态:\n"
+        "  0  成功\n"
+        "  1  daemon 不可用或操作失败\n"
+        "  2  用法或参数错误\n"
+        "\n"
+        "另请参阅: man msictl\n"
+        "\n"
+        "----------------------------------------------------------------------\n"
+        "\n"
         "Usage: msictl [--json|-j] <command> [options]\n"
         "\n"
         "Global options:\n"
@@ -68,25 +146,32 @@ QString usageText()
         "      --version       Show version\n"
         "\n"
         "Commands:\n"
-        "  status\n"
-        "  monitor [--interval N]                     Poll status every N seconds (default 1)\n"
-        "  fan mode <auto|silent|advanced>\n"
-        "  fan boost <on|off>\n"
-        "  fan curve get\n"
+        "  status                                    Show system status (firmware, temps, RPM, modes, curves, keyboard, safety)\n"
+        "  monitor [--interval N]                    Poll status every N seconds (default 1)\n"
+        "  fan mode <auto|silent|advanced>           Set fan mode\n"
+        "  fan boost <on|off>                        Toggle Cooler Boost\n"
+        "  fan curve get                             Read CPU/GPU fan curves\n"
         "  fan curve set --cpu \"t1,t2,t3,t4,t5,t6;s1,s2,s3,s4,s5,s6,s7\"\n"
-        "                --gpu \"...\" [--no-apply]\n"
-        "  fan curve apply <silent|balanced|performance|max>\n"
-        "  fan speed <percent>\n"
-        "  shift <eco|comfort|sport|turbo>\n"
-        "  kbd color <#rrggbb|off>\n"
-        "  kbd brightness <0-100>\n"
-        "  kbd off\n"
-        "  kbd apply <file.json>\n"
-        "  kbd map \"A=#ff0000,W=#00ff00\"\n"
-        "  profile list\n"
-        "  profile save <name>\n"
-        "  profile load <name>\n"
-        "  profile delete <name>\n"
+        "                --gpu \"...\" [--no-apply]    Set CPU/GPU fan curves\n"
+        "  fan curve apply <silent|balanced|performance|max>    Apply fan curve preset\n"
+        "  fan speed <percent>                       Set flat fan speed percentage\n"
+        "  shift <eco|comfort|sport|turbo>           Set shift mode\n"
+        "  kbd color <#rrggbb|off>                   Set keyboard color\n"
+        "  kbd brightness <0-100>                    Set keyboard brightness\n"
+        "  kbd off                                   Turn keyboard lighting off\n"
+        "  kbd apply <file.json>                     Apply keyboard config from JSON file\n"
+        "  kbd map \"A=#ff0000,W=#00ff00\"            Set per-key colors (merge)\n"
+        "  kbd profile list                          List keyboard color profiles and current profile\n"
+        "  kbd profile save <name>                   Save current keyboard color profile\n"
+        "  kbd profile load <name>                   Load keyboard color profile\n"
+        "  kbd profile delete <name>                 Delete keyboard color profile\n"
+        "  kbd profile next                          Switch to next keyboard color profile\n"
+        "  kbd profile prev                          Switch to previous keyboard color profile\n"
+        "  hotkey <fn-f7|fn-home|fn-pgup-pgdn>       Trigger hotkey (underscore aliases such as fn_f7 accepted)\n"
+        "  profile list                              List configuration profiles\n"
+        "  profile save <name>                       Save configuration profile\n"
+        "  profile load <name>                       Load configuration profile\n"
+        "  profile delete <name>                     Delete configuration profile\n"
         "\n"
         "Examples:\n"
         "  msictl status\n"
@@ -107,6 +192,15 @@ QString usageText()
         "  msictl kbd off\n"
         "  msictl kbd apply colors.json\n"
         "  msictl kbd map \"A=#ff0000,W=#00ff00\"\n"
+        "  msictl kbd profile list\n"
+        "  msictl kbd profile save aqua\n"
+        "  msictl kbd profile load aqua\n"
+        "  msictl kbd profile delete aqua\n"
+        "  msictl kbd profile next\n"
+        "  msictl kbd profile prev\n"
+        "  msictl hotkey fn-f7\n"
+        "  msictl hotkey fn-home\n"
+        "  msictl hotkey fn-pgup-pgdn\n"
         "  msictl profile list\n"
         "  msictl profile save gaming\n"
         "  msictl profile load gaming\n"
@@ -122,7 +216,7 @@ QString usageText()
 
 QString helpText()
 {
-    return QStringLiteral("msictl %1 - MSI GS65 control CLI\n\n%2").arg(
+    return QStringLiteral("msictl %1 - MSI GS65 控制命令行 / control CLI\n\n%2").arg(
         QString::fromLatin1(MSICTL_VERSION), usageText());
 }
 
@@ -341,6 +435,8 @@ struct StatusInfo {
     QString cpuCurve;
     QString gpuCurve;
     QString keyboard;
+    bool hasKeyboardProfile = false;
+    QString keyboardProfile;
     bool hasSafety = false;
     QString safety;
 };
@@ -423,6 +519,16 @@ StatusInfo parseStatus(const QJsonObject &obj)
     QString brightText = hasValue(bright)
         ? QStringLiteral("%1%").arg(numberString(bright))
         : QStringLiteral("unknown");
+    QJsonValue profileVal = pick(kbdObj, {"profile"});
+    if (!hasValue(profileVal))
+        profileVal = pick(obj, {"keyboardProfile", "kbdProfile", "keyboard_profile"});
+    if (hasValue(profileVal)) {
+        const QString profileText = valueString(profileVal, QStringLiteral(""));
+        if (!profileText.isEmpty()) {
+            info.hasKeyboardProfile = true;
+            info.keyboardProfile = profileText;
+        }
+    }
 
     QJsonValue keysVal = pick(kbdObj, {"keysSet", "keysCount", "keyCount", "keyCountSet"});
     if (!hasValue(keysVal))
@@ -449,8 +555,12 @@ StatusInfo parseStatus(const QJsonObject &obj)
         ? QString::number(keyCount)
         : QStringLiteral("unknown");
 
-    info.keyboard = QStringLiteral("%1, brightness %2, keys set %3")
-                        .arg(connText, brightText, keysText);
+    QStringList kbdParts;
+    kbdParts << connText << QStringLiteral("brightness %1").arg(brightText);
+    if (info.hasKeyboardProfile)
+        kbdParts << QStringLiteral("profile %1").arg(info.keyboardProfile);
+    kbdParts << QStringLiteral("keys set %1").arg(keysText);
+    info.keyboard = kbdParts.join(QStringLiteral(", "));
 
     const auto safetyIt = obj.constFind(QStringLiteral("safety"));
     if (safetyIt != obj.constEnd() && !safetyIt->isUndefined() && !safetyIt->isNull()) {
@@ -849,6 +959,117 @@ int cmdKbdMap(const QStringList &args, bool jsonOut)
                       QStringLiteral("ok: keyboard map applied"), jsonOut);
 }
 
+int cmdKbdProfileList(bool jsonOut)
+{
+    const auto result = callDaemon(QStringLiteral("ListKeyboardProfiles"), {});
+    if (!result)
+        return 1;
+    if (jsonOut) {
+        writeOut(compactJson(*result));
+        return 0;
+    }
+
+    QString current = valueString(pick(*result, {"current"}), QStringLiteral("unknown"));
+    if (current.isEmpty())
+        current = QStringLiteral("unknown");
+
+    QStringList names;
+    const QJsonValue profiles = pick(*result, {"profiles"});
+    if (profiles.isArray()) {
+        for (const QJsonValue &v : profiles.toArray()) {
+            if (v.isString())
+                names << v.toString();
+            else
+                names << jsonValueDisplay(v);
+        }
+    } else if (profiles.isString()) {
+        names << profiles.toString();
+    } else if (profiles.isObject()) {
+        names = profiles.toObject().keys();
+    }
+
+    writeOut(QStringLiteral("当前配置: %1").arg(current));
+    if (names.isEmpty())
+        writeOut(QStringLiteral("可用配置: (无)"));
+    else
+        writeOut(QStringLiteral("可用配置: %1").arg(names.join(QStringLiteral(", "))));
+    return 0;
+}
+
+int cmdKbdProfileAction(const QString &action, const QStringList &args, bool jsonOut)
+{
+    const QString method = action == QLatin1String("save")
+        ? QStringLiteral("SaveKeyboardProfile")
+        : action == QLatin1String("load") ? QStringLiteral("LoadKeyboardProfile")
+                                          : QStringLiteral("DeleteKeyboardProfile");
+    if (args.size() != 1)
+        return usageError(QStringLiteral("usage: msictl kbd profile %1 <name>").arg(action));
+    const QString name = args.at(0);
+    if (name.isEmpty())
+        return usageError(QStringLiteral("keyboard profile name must not be empty"));
+    const QString past = action == QLatin1String("save")
+        ? QStringLiteral("saved")
+        : action == QLatin1String("load") ? QStringLiteral("loaded")
+                                          : QStringLiteral("deleted");
+    return simpleCall(method, {name},
+                      QStringLiteral("ok: keyboard profile '%1' %2").arg(name, past),
+                      jsonOut);
+}
+
+int cmdKbdProfileCycle(const QString &direction, const QStringList &args, bool jsonOut)
+{
+    if (!args.isEmpty())
+        return usageError(QStringLiteral("usage: msictl kbd profile %1").arg(direction));
+    const int delta = direction == QLatin1String("next") ? 1 : -1;
+    const auto result = callDaemon(QStringLiteral("CycleKeyboardProfile"), {QVariant(delta)});
+    if (!result)
+        return 1;
+    if (jsonOut) {
+        writeOut(compactJson(*result));
+        return 0;
+    }
+    const QString profile = result->value(QStringLiteral("profile")).toString();
+    if (profile.isEmpty())
+        writeOut(QStringLiteral("ok: keyboard profile switched"));
+    else
+        writeOut(QStringLiteral("ok: keyboard profile switched to %1").arg(profile));
+    return 0;
+}
+
+int cmdHotkey(const QStringList &args, bool jsonOut)
+{
+    if (args.size() != 1) {
+        return usageError(
+            QStringLiteral("usage: msictl hotkey <fn-f7|fn-home|fn-pgup-pgdn>"));
+    }
+    const QString given = args.at(0);
+    const QString normalized = given.toLower();
+    QString key;
+    if (normalized == QLatin1String("fn-f7") || normalized == QLatin1String("fn_f7"))
+        key = QStringLiteral("fn_f7");
+    else if (normalized == QLatin1String("fn-home") || normalized == QLatin1String("fn_home"))
+        key = QStringLiteral("fn_home");
+    else if (normalized == QLatin1String("fn-pgup-pgdn")
+             || normalized == QLatin1String("fn_pgup_pgdn"))
+        key = QStringLiteral("fn_pgup_pgdn");
+    else
+        return usageError(QStringLiteral("invalid hotkey: %1").arg(given));
+
+    const auto result = callDaemon(QStringLiteral("TriggerHotkey"), {key});
+    if (!result)
+        return 1;
+    if (jsonOut) {
+        writeOut(compactJson(*result));
+        return 0;
+    }
+    const QString action = result->value(QStringLiteral("action")).toString();
+    if (action.isEmpty())
+        writeOut(QStringLiteral("ok: hotkey %1 triggered").arg(given));
+    else
+        writeOut(QStringLiteral("ok: hotkey %1 triggered: %2").arg(given, action));
+    return 0;
+}
+
 int cmdProfileList(bool jsonOut)
 {
     const auto result = callDaemon(QStringLiteral("ListProfiles"), {});
@@ -919,6 +1140,8 @@ int dispatch(QStringList args, bool jsonOut)
         return cmdMonitor(args, jsonOut);
     if (cmd == QLatin1String("shift"))
         return cmdShift(args, jsonOut);
+    if (cmd == QLatin1String("hotkey"))
+        return cmdHotkey(args, jsonOut);
 
     if (cmd == QLatin1String("fan")) {
         if (args.isEmpty())
@@ -962,6 +1185,24 @@ int dispatch(QStringList args, bool jsonOut)
             return cmdKbdApply(args, jsonOut);
         if (sub == QLatin1String("map"))
             return cmdKbdMap(args, jsonOut);
+        if (sub == QLatin1String("profile")) {
+            if (args.isEmpty())
+                return usageError(QStringLiteral("missing kbd profile subcommand"));
+            const QString profileSub = args.takeFirst();
+            if (profileSub == QLatin1String("list")) {
+                if (!args.isEmpty())
+                    return usageError(QStringLiteral("usage: msictl kbd profile list"));
+                return cmdKbdProfileList(jsonOut);
+            }
+            if (profileSub == QLatin1String("save") || profileSub == QLatin1String("load")
+                || profileSub == QLatin1String("delete")) {
+                return cmdKbdProfileAction(profileSub, args, jsonOut);
+            }
+            if (profileSub == QLatin1String("next") || profileSub == QLatin1String("prev"))
+                return cmdKbdProfileCycle(profileSub, args, jsonOut);
+            return usageError(
+                QStringLiteral("unknown kbd profile subcommand: %1").arg(profileSub));
+        }
         return usageError(QStringLiteral("unknown kbd subcommand: %1").arg(sub));
     }
 
