@@ -13,7 +13,7 @@
 # published by the Open Source Initiative.
 
 Name:           msictl
-Version:        0.2.0
+Version:        0.2.1
 Release:        0
 Summary:        Fan and keyboard RGB control tool for MSI GS65
 License:        MIT
@@ -156,6 +156,11 @@ exit 0
 %dir %{_sysconfdir}/msictl/keyboard-profiles
 
 %changelog
+* Tue Dec 22 2026 flykhan <flykhan@users.noreply.github.com> - 0.2.1-0
+- Keyboard profile drop-down in GUI; edit/overwrite custom profiles, save-as
+  for built-ins, delete selected custom profile
+- ListKeyboardProfiles reports builtin/saved name arrays
+
 * Tue Dec 22 2026 flykhan <flykhan@users.noreply.github.com> - 0.2.0-0
 - Fn hotkey integration (Fn+F7 shows GUI, Fn+Home cycles keyboard profiles)
 - Built-in vendor-equivalent static keyboard presets, custom profile saving

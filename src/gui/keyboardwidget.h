@@ -3,6 +3,8 @@
 #include <QColor>
 #include <QJsonObject>
 #include <QList>
+#include <QString>
+#include <QStringList>
 #include <QVariant>
 #include <QWidget>
 
@@ -52,18 +54,47 @@ private:
     void updateKeyColorButton();
     void applySingleKey();
 
-    void cycleProfile(int delta);
-    void saveProfile();
-    void deleteProfile();
+    void refreshProfiles(bool silent);
+    void applyProfileList(const QJsonObject &reply);
+    void onProfileActivated(int index);
+    void saveModifiedProfile();
+    void openSaveAsDialog(const QString &suggestion);
+    void saveProfileTo(const QString &name, bool overwriting);
+    void deleteSelectedProfile();
+    void runProfileAction(const QString &method, const QList<QVariant> &args,
+                          const QString &errorTitle,
+                          std::function<void(const QJsonObject &)> onSuccess,
+                          std::function<void(const QJsonObject &)> onFailure = {});
+    QString selectedProfile() const;
+    int findProfileIndex(const QString &name) const;
+    void selectProfileIndex(int index);
+    bool isBuiltinProfile(const QString &name) const;
+    bool isSavedProfile(const QString &name) const;
+    void updateProfileButtons();
+    void updateProfileStatusLabel();
 
     DaemonCall m_caller;
     QColor m_color{255, 255, 255};
     QColor m_keyColor{255, 0, 0};
     QString m_currentProfile;
+    QString m_selectedProfile;
+    QString m_pendingSelectProfile;
+    QString m_lastMissingProfile;
+    QStringList m_builtinProfiles;
+    QStringList m_savedProfiles;
+    bool m_daemonKnown = false;
+    bool m_profilesLoaded = false;
+    bool m_profilesPending = false;
+    bool m_profileLoadPending = false;
+    qint64 m_lastProfileRefreshMs = 0;
 
     QLabel *m_connectionLabel = nullptr;
     QLabel *m_brightnessLabel = nullptr;
     QLabel *m_profileLabel = nullptr;
+    QComboBox *m_profileCombo = nullptr;
+    QPushButton *m_saveProfileBtn = nullptr;
+    QPushButton *m_saveAsProfileBtn = nullptr;
+    QPushButton *m_deleteProfileBtn = nullptr;
     QPushButton *m_colorPreview = nullptr;
     QSlider *m_brightnessSlider = nullptr;
     QLabel *m_brightnessValueLabel = nullptr;

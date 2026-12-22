@@ -1,4 +1,4 @@
-.TH MSICTL-GUI 1 "2026-12-22" "msictl 0.2.0" "User Commands"
+.TH MSICTL-GUI 1 "2026-12-22" "msictl 0.2.1" "User Commands"
 .ad l
 .SH NAME
 msictl-gui \- MSI GS65 风扇与键盘 RGB 的 Qt6 图形控制面板 / Qt6 graphical control panel for MSI GS65 fans and keyboard RGB
@@ -46,18 +46,21 @@ fan curve editor with CPU/GPU preview and draggable speed points, built-in
 presets, and a fixed-speed mode.
 .TP
 .B 键盘 / Keyboard
-中文：显示连接状态、当前亮度和当前键盘配置名；提供上一个配置、下一个配置、
-保存配置…、删除配置按钮；支持整键盘颜色、预设色、亮度、单键颜色设置和关闭
-背光。只支持安全静态颜色命令，不发送动态效果包。当前配置名在整键盘/单键/亮度
-修改后会变为“自定义”（custom）。
+中文：显示连接状态、当前亮度和当前键盘配置名；提供键盘配置下拉框，选中即加载；
+支持保存修改（覆盖已有自定义配置）、另存为…和删除选中的自定义配置；支持整键盘
+颜色、预设色、亮度、单键颜色设置和关闭背光。只支持安全静态颜色命令，不发送动态
+效果包。当前配置名在整键盘/单键/亮度修改后会变为“自定义”（custom），但下拉框
+仍保留选中的基础配置以便“保存修改”。
 .br
 English: Shows connection status, current brightness and the active keyboard
-profile name; provides previous profile, next profile, save profile… and
-delete profile buttons; supports whole-keyboard colour, colour presets,
-brightness, per-key colour assignment and backlight off.  Only safe static
-colour commands are supported; dynamic effect packets are not sent.  The
-active profile name becomes “custom” after whole-keyboard, per-key or
-brightness changes.
+profile name; provides a keyboard profile drop-down that loads on selection,
+a save-changes action (overwrites an existing custom profile), save-as… and
+delete for the selected custom profile; supports whole-keyboard colour, colour
+presets, brightness, per-key colour assignment and backlight off.  Only safe
+static colour commands are supported; dynamic effect packets are not sent.
+The active profile name becomes “custom” after whole-keyboard, per-key or
+brightness changes, while the drop-down keeps the selected base profile for
+“save changes”.
 .PP
 中文：在带有 StatusNotifierItem 主机的 Wayland 合成器上（例如 \fBniri\fR 配合
 \fBquickshell\fR/\fBinir-shell\fR），程序还提供托盘图标和快捷菜单（显示窗口、
@@ -70,17 +73,23 @@ keyboard backlight off, quit).  When a tray is available, closing the window
 hides it to the tray.
 .SH KEYBOARD PROFILES IN THE GUI
 中文：
-键盘页的“键盘配置”区域可循环切换上一个/下一个配置（内置静态预设与自定义配置
-统一排序），把当前键盘状态保存为命名配置，或删除自定义配置。内置预设不能覆盖
-或删除；配置名只能包含字母、数字、下划线和连字符。配置保存在
-\fB/etc/msictl/keyboard-profiles/<name>.json\fR。
+键盘页的“键盘配置”区域用下拉框列出全部内置预设与自定义配置（内置项有标记），
+选择某一项即加载该配置。修改当前颜色/亮度/单键后，当前配置显示为“自定义”，但
+下拉框仍选中原配置：若是自定义配置，点“保存修改”确认后覆盖它；“另存为…”可
+输入新名称保存（内置项不可覆盖，可另存为自定义配置）；“删除”只对选中的自定义
+配置可用。Fn+Home 热键循环切换时下拉框同步更新。配置名只能包含字母、数字、
+下划线和连字符。配置保存在 \fB/etc/msictl/keyboard-profiles/<name>.json\fR。
 .PP
 English:
-The Keyboard tab's profile area cycles to the previous/next profile across the
-combined built-in preset and custom profile list, saves the current keyboard
-state as a named profile, and deletes custom profiles.  Built-in presets cannot
-be overridden or deleted; names may contain letters, digits, underscores and
-hyphens.  Profiles are stored in
+The Keyboard tab's profile area uses a drop-down listing all built-in presets
+and custom profiles (built-ins are marked); selecting an entry loads it.  After
+changing colours, brightness or per-key colours the active profile becomes
+“custom”, while the drop-down keeps the original selection: for a custom
+profile, “save changes” confirms and overwrites it; “save as…” stores the
+current state under a new name (built-ins cannot be overwritten and can be
+saved as a custom copy); “delete” is only available for the selected custom
+profile.  Fn+Home cycling updates the drop-down.  Names may contain letters,
+digits, underscores and hyphens.  Profiles are stored in
 \fB/etc/msictl/keyboard-profiles/<name>.json\fR.
 .SH OPTIONS
 .TP
@@ -88,7 +97,7 @@ hyphens.  Profiles are stored in
 中文：显示用法并退出。 / English: Show usage and exit.
 .TP
 .BR \-V ", " \-\-version
-中文：显示程序版本（\fBmsictl-gui 0.2.0\fR）并退出。
+中文：显示程序版本（\fBmsictl-gui 0.2.1\fR）并退出。
 .br
 English: Show the program version and exit.
 .SH DESKTOP INTEGRATION

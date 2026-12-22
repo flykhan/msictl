@@ -24,7 +24,7 @@
 #include <optional>
 
 #ifndef MSICTL_VERSION
-#define MSICTL_VERSION "0.2.0"
+#define MSICTL_VERSION "0.2.1"
 #endif
 
 namespace {

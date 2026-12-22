@@ -8,7 +8,7 @@
 #include <QTextStream>
 
 #ifndef MSICTL_GUI_VERSION
-#define MSICTL_GUI_VERSION "0.2.0"
+#define MSICTL_GUI_VERSION "0.2.1"
 #endif
 
 namespace {

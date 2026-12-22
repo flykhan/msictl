@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.1] - 2026-12-22
+
+### Added
+
+- Keyboard profile drop-down in the GUI Keyboard tab (built-in presets and
+  custom profiles; selecting an entry loads it immediately).
+- Existing custom keyboard profiles can be edited and overwritten: after
+  changing colours/brightness/per-key colours, “保存修改 / Save changes”
+  updates the selected custom profile; built-in presets remain read-only and
+  can be stored as a custom copy via “另存为… / Save as…”.
+- Delete button now deletes the selected custom profile (built-in presets are
+  not deletable). `ListKeyboardProfiles()` also reports `builtin` and `saved`
+  name arrays so the GUI can distinguish editable profiles.
+
+### Changed
+
+- Replaced the previous/next/save/delete button row with a profile drop-down
+  plus save-changes, save-as and delete actions; Fn+Home cycling still updates
+  the drop-down and status label.
+- README, man pages and packaging metadata updated to 0.2.1.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

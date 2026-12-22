@@ -1,4 +1,4 @@
-.TH MSICTL-DAEMON 8 "2026-12-22" "msictl 0.2.0" "System Administration"
+.TH MSICTL-DAEMON 8 "2026-12-22" "msictl 0.2.1" "System Administration"
 .ad l
 .SH NAME
 msictl-daemon \- MSI GS65 风扇与键盘 RGB 特权控制守护进程 / privileged MSI GS65 fan and keyboard RGB control daemon
@@ -287,11 +287,13 @@ English: Turn the keyboard backlight off.
 English: Manage saved combined configuration profiles.
 .TP
 .B ListKeyboardProfiles()
-中文：返回 \fBcurrent\fR 当前配置名与 \fBprofiles\fR 数组（内置预设在前，
-自定义配置按名称排序在后）。
+中文：返回 \fBcurrent\fR 当前配置名、\fBprofiles\fR 数组（全部内置与自定义，
+内置在前、自定义排序在后）、\fBbuiltin\fR 内置预设名数组与 \fBsaved\fR 自定义
+配置名数组。
 .br
-English: Return \fBcurrent\fR (active profile name) and \fBprofiles\fR array
-(built-in presets first, custom profiles sorted by name afterwards).
+English: Return \fBcurrent\fR (active profile name), \fBprofiles\fR (all
+built-in and custom names, built-ins first then custom sorted by name),
+\fBbuiltin\fR (built-in preset names) and \fBsaved\fR (custom profile names).
 .TP
 .BI SaveKeyboardProfile( name )
 中文：把当前键盘亮度与键颜色保存到

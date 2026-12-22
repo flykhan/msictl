@@ -2,7 +2,7 @@
 
 ![msictl](resources/icons/msictl-256.png)
 
-面向 MSI GS65 Stealth Thin 8RF（MS-16Q2，EC 固件 `16Q2EMS1.107`）的 Linux 控制工具（当前版本 **0.2.0**）：
+面向 MSI GS65 Stealth Thin 8RF（MS-16Q2，EC 固件 `16Q2EMS1.107`）的 Linux 控制工具（当前版本 **0.2.1**）：
 
 - 风扇：读取 CPU/GPU 温度与转速，切换 `auto / silent / advanced`，Cooler Boost，
   Shift 模式（`eco / comfort / sport / turbo`），读写 6 温度点 + 7 速度档风扇曲线，
@@ -19,15 +19,15 @@
 
 ## 发行版安装包
 
-GitHub Releases 提供以下二进制包和源码包（[v0.2.0](https://github.com/flykhan/msictl/releases/tag/v0.2.0)）：
+GitHub Releases 提供以下二进制包和源码包（[v0.2.1](https://github.com/flykhan/msictl/releases/tag/v0.2.1)）：
 
 | 发行版 | 安装包 | 安装命令 |
 |---|---|---|
-| Arch Linux | `msictl-0.2.0-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./msictl-0.2.0-1-x86_64.pkg.tar.zst` |
-| Ubuntu 24.04 | `msictl_0.2.0-1_ubuntu24.04_amd64.deb` | `sudo apt install ./msictl_0.2.0-1_ubuntu24.04_amd64.deb` |
-| Debian 13 | `msictl_0.2.0-1_debian13_amd64.deb` | `sudo apt install ./msictl_0.2.0-1_debian13_amd64.deb` |
-| Fedora 43 | `msictl-0.2.0-1.fc43.x86_64.rpm` | `sudo dnf install ./msictl-0.2.0-1.fc43.x86_64.rpm` |
-| openSUSE Tumbleweed | `msictl-0.2.0-0.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./msictl-0.2.0-0.x86_64.rpm` |
+| Arch Linux | `msictl-0.2.1-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./msictl-0.2.1-1-x86_64.pkg.tar.zst` |
+| Ubuntu 24.04 | `msictl_0.2.1-1_ubuntu24.04_amd64.deb` | `sudo apt install ./msictl_0.2.1-1_ubuntu24.04_amd64.deb` |
+| Debian 13 | `msictl_0.2.1-1_debian13_amd64.deb` | `sudo apt install ./msictl_0.2.1-1_debian13_amd64.deb` |
+| Fedora 43 | `msictl-0.2.1-1.fc43.x86_64.rpm` | `sudo dnf install ./msictl-0.2.1-1.fc43.x86_64.rpm` |
+| openSUSE Tumbleweed | `msictl-0.2.1-0.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./msictl-0.2.1-0.x86_64.rpm` |
 
 安装后启用 daemon：
 
@@ -64,7 +64,7 @@ Release 资产使用项目 GPG 密钥签名（指纹
 gpg --import msictl-signing-key.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify msictl-0.2.0.tar.gz.asc msictl-0.2.0.tar.gz
+gpg --verify msictl-0.2.1.tar.gz.asc msictl-0.2.1.tar.gz
 ```
 
 RPM 包还带有嵌入签名（导入公钥后 `rpmkeys --checksig *.rpm`）；Arch 包提供
@@ -176,7 +176,7 @@ msictl profile delete gaming
 - CLI：`msictl kbd profile list|save <name>|load <name>|delete <name>|next|prev`。
   修改整键盘颜色、单键或亮度后当前配置显示为 `custom`；`save` 把当前亮度与键颜色
   保存到 `/etc/msictl/keyboard-profiles/<name>.json`。
-- GUI：键盘页显示当前配置，提供“上一个配置”“下一个配置”“保存配置…”“删除配置”。
+- GUI：键盘页用下拉框选择键盘配置（内置预设 + 自定义配置）；选中即加载。已有自定义配置修改颜色/亮度/单键后可点“保存修改”覆盖；内置配置不可覆盖，可用“另存为…”保存为新名称；“删除”只删除选中的自定义配置。Fn+Home 仍可循环切换，下拉框会同步。
 - 配置名只允许字母、数字、下划线和连字符（1–64 个字符）；内置预设名不能覆盖或
   删除。
 - 自定义配置文件包含 `brightness`（0–100）和 `keys`（键名到 `#RRGGBB` 的映射），
@@ -250,7 +250,7 @@ msictl-gui
 ```
 
 - 风扇页：实时温度/转速、模式、Cooler Boost、Shift、曲线编辑与预览、预设、定速。
-- 键盘页：当前配置显示、上一个/下一个配置、保存配置…、删除配置；整键盘颜色、
+- 键盘页：当前配置显示、配置下拉框（选中即加载）、保存修改、另存为…、删除；整键盘颜色、
   预设色、亮度、单键颜色设置、关闭背光。
 - 单实例：在会话 D-Bus 注册 `org.msictl.Gui`（对象 `/org/msictl/Gui`，方法
   `Show()`），再次启动只唤醒已有窗口；可由 Fn+F7 或会话 D-Bus 激活服务启动。

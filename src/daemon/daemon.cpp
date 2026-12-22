@@ -643,9 +643,30 @@ bool Daemon::applyKeyboardProfile(const QString &name, QString *error) {
 }
 
 QString Daemon::ListKeyboardProfiles() {
+    QStringList builtin;
+    for (const KeyboardPreset &preset : builtinKeyboardPresets()) {
+        builtin << preset.name;
+    }
+    QStringList saved;
+    QDir dir(keyboardProfileDir());
+    if (dir.exists()) {
+        const QStringList files =
+            dir.entryList(QStringList() << QStringLiteral("*.json"), QDir::Files, QDir::Name);
+        for (const QString &file : files) {
+            const QString name = file.left(file.size() - 5);
+            if (!builtin.contains(name) && !saved.contains(name)) {
+                saved << name;
+            }
+        }
+    }
+    QStringList all = builtin;
+    all << saved;
+
     QJsonObject extra;
     extra.insert(QStringLiteral("current"), m_currentKeyboardProfile);
-    extra.insert(QStringLiteral("profiles"), QJsonArray::fromStringList(keyboardProfileNames()));
+    extra.insert(QStringLiteral("profiles"), QJsonArray::fromStringList(all));
+    extra.insert(QStringLiteral("builtin"), QJsonArray::fromStringList(builtin));
+    extra.insert(QStringLiteral("saved"), QJsonArray::fromStringList(saved));
     return ok(extra);
 }
 
